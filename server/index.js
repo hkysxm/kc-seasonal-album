@@ -29,6 +29,40 @@ const AUTO_SCAN_INTERVAL_HOURS = Number(process.env.AUTO_SCAN_INTERVAL_HOURS || 
 const app = express();
 app.use(express.json());
 
+// Block search engines & AI crawlers on all server responses
+const NO_INDEX_HEADER = 'noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai';
+app.use((_req, res, next) => {
+  res.setHeader('X-Robots-Tag', NO_INDEX_HEADER);
+  next();
+});
+
+app.get('/robots.txt', (_req, res) => {
+  res.type('text/plain; charset=utf-8');
+  res.send(
+    [
+      'User-agent: *',
+      'Disallow: /',
+      'User-agent: GPTBot',
+      'Disallow: /',
+      'User-agent: Google-Extended',
+      'Disallow: /',
+      'User-agent: CCBot',
+      'Disallow: /',
+      'User-agent: ClaudeBot',
+      'Disallow: /',
+      'User-agent: anthropic-ai',
+      'Disallow: /',
+      'User-agent: Bytespider',
+      'Disallow: /',
+      'User-agent: PerplexityBot',
+      'Disallow: /',
+      'User-agent: meta-externalagent',
+      'Disallow: /',
+      '',
+    ].join('\n'),
+  );
+});
+
 let currentServerHost = DEFAULT_SERVER_HOST;
 let activeScanPromise = null;
 const sseClients = new Set();
