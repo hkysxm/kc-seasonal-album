@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { flushFpCache, verifyLiveCgIsSeasonal } from './canvasVerifier';
 import {
   fetchJpWikiSeasonalVoices,
@@ -955,11 +956,20 @@ export async function runFullScan({ serverHostOverride = '', forceWiki = false, 
   const voiceChars = characters.filter((c) => c.hasSeasonalVoice);
   const bothChars = characters.filter((c) => c.hasSeasonalCg && c.hasSeasonalVoice);
 
+  const hashObj = crypto.createHash('sha1');
+  for (const g of [...(master.api_mst_shipgraph || [])]
+    .filter((x) => x && x.api_id <= 1500)
+    .sort((a, b) => a.api_id - b.api_id)) {
+    hashObj.update(`${g.api_id}:${g.api_filename || ''}:${(g.api_version || []).join(',')};`);
+  }
+  const start2Hash = hashObj.digest('hex').slice(0, 16);
+
   const result = {
     scannedAt: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
     serverHost,
     masterSource: master.sourceLabel,
+    start2Hash,
     stats: {
       totalPlayerForms: allForms.length,
       activeCharacters: characters.length,

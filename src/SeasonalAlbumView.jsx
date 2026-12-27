@@ -1,4 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  clearBgError,
+  getBgState,
+  maybeAutoScan,
+  setAutoScanEnabled,
+  subscribeBgState,
+  triggerScan,
+} from './bgScanner';
 import { fetchJpWikiSeasonalVoices, flushJpWikiCache } from './jpWiki';
 import {
   GAME_SERVERS,
@@ -7,7 +15,6 @@ import {
   SHIP_GROUP_FILTERS,
   STANDARD_VOICE_SLOTS,
 } from './kcCrypto';
-import { getCachedScanResult, runFullScan } from './scanner';
 import {
   getPoiVolume,
   getResourceSharingSummary,
@@ -609,13 +616,15 @@ function ShipDetailModal({
 
 export function SeasonalAlbumView() {
   const [serverId, setServerId] = useState('poi');
-  const [scanData, setScanData] = useState(() => getCachedScanResult());
-  const [scanning, setScanning] = useState(false);
-  const [progress, setProgress] = useState(null);
-  const [error, setError] = useState('');
-  const [masterUpdateNotice, setMasterUpdateNotice] = useState(false);
+  const [bg, setBg] = useState(() => getBgState());
   const [showShareModal, setShowShareModal] = useState(false);
   const [shareInfo, setShareInfo] = useState(() => getResourceSharingSummary());
+
+  const scanData = bg.data;
+  const scanning = bg.scanning;
+  const progress = bg.progress;
+  const error = bg.error;
+  const autoScan = bg.autoScan;
 
   // Filters
   const [contentFilter, setContentFilter] = useState('all');
@@ -660,14 +669,18 @@ export function SeasonalAlbumView() {
     };
   }, []);
 
-  // Listen for live poi start2 updates
+  // Subscribe to shared background scanner state & kick off auto-scan immediately if opened before startup timer
   useEffect(() => {
-    const onStart2 = () => {
-      setMasterUpdateNotice(true);
-      setShareInfo(getResourceSharingSummary());
-    };
-    window.addEventListener('kcsa:start2-updated', onStart2);
-    return () => window.removeEventListener('kcsa:start2-updated', onStart2);
+    setBg(getBgState());
+    const unsub = subscribeBgState((next) => {
+      setBg(next);
+      if (!next.scanning && next.data) {
+        setShareInfo(getResourceSharingSummary());
+      }
+    });
+    // If no cache yet (or stale) and background scan hasn't started yet, trigger immediately on open!
+    maybeAutoScan({ fromStart2Event: false });
+    return unsub;
   }, []);
 
   const handleTogglePlay = useCallback(
@@ -697,27 +710,18 @@ export function SeasonalAlbumView() {
   );
 
   const handleScan = useCallback(
-    async (forceWiki = false) => {
+    (forceWiki = false) => {
       if (scanning) return;
-      setScanning(true);
-      setError('');
-      setMasterUpdateNotice(false);
-      setProgress({ stage: 'metadata', message: '准备扫描...', current: 0, total: 1 });
-      try {
-        const res = await runFullScan({
-          serverHostOverride: GAME_SERVERS.find((s) => s.id === serverId)?.host || '',
-          forceWiki,
-          onProgress: (p) => setProgress(p),
-        });
-        setScanData(res);
-        setWaveDate('all');
-        setShareInfo(getResourceSharingSummary());
-      } catch (err) {
-        setError(`扫描失败：${err.message || String(err)}`);
-      } finally {
-        setScanning(false);
-        setProgress(null);
-      }
+      triggerScan({
+        serverHostOverride: GAME_SERVERS.find((s) => s.id === serverId)?.host || '',
+        forceWiki,
+        reason: '手动同步',
+      })
+        .then(() => {
+          setWaveDate('all');
+          setShareInfo(getResourceSharingSummary());
+        })
+        .catch(() => {});
     },
     [scanning, serverId],
   );
@@ -821,6 +825,14 @@ export function SeasonalAlbumView() {
             </select>
 
             <button
+              className={`kcsa-btn ${autoScan ? 'kcsa-btn-active' : ''}`}
+              onClick={() => setAutoScanEnabled(!autoScan)}
+              title="开启后：poi 启动、游戏维护更新(api_start2)或超过6小时将自动在后台静默扫描，打开窗口即用"
+            >
+              后台自动：{autoScan ? '开' : '关'}
+            </button>
+
+            <button
               className="kcsa-btn kcsa-btn-emerald"
               onClick={() => {
                 setShareInfo(getResourceSharingSummary());
@@ -835,7 +847,7 @@ export function SeasonalAlbumView() {
               disabled={scanning}
               onClick={() => handleScan(true)}
             >
-              {scanning ? '扫描中...' : '同步最新实装'}
+              {scanning ? '后台扫描中...' : '立即同步'}
             </button>
           </div>
         </div>
@@ -854,21 +866,24 @@ export function SeasonalAlbumView() {
       </header>
 
       <main className="kcsa-main">
-        {masterUpdateNotice && (
-          <div className="kcsa-banner kcsa-banner-info">
-            <span>检测到 poi 刚接收到最新的游戏主数据 (api_start2)，建议重新扫描以同步最新限定实装。</span>
-            <button className="kcsa-btn kcsa-btn-primary" onClick={() => handleScan(false)}>
-              立即扫描
+        {error && (
+          <div className="kcsa-banner kcsa-banner-err">
+            <span>{error}</span>
+            <button className="kcsa-btn" onClick={() => clearBgError()}>
+              ✕
             </button>
           </div>
         )}
 
-        {error && (
-          <div className="kcsa-banner kcsa-banner-err">
-            <span>{error}</span>
-            <button className="kcsa-btn" onClick={() => setError('')}>
-              ✕
-            </button>
+        {!scanData && scanning && (
+          <div style={{ textAlign: 'center', padding: '56px 20px', maxWidth: 520, margin: '0 auto' }}>
+            <h2 style={{ color: '#fff', fontSize: 17, marginBottom: 8 }}>正在后台自动构建首次限定图鉴...</h2>
+            <p style={{ color: '#94a3b8', fontSize: 13 }}>
+              {progress?.message || '正在连接舰C资源服与常驻基准库...'}
+            </p>
+            <p style={{ color: '#64748b', fontSize: 11, marginTop: 10 }}>
+              你可以先关闭本窗口去玩游戏，扫描会在 poi 后台继续静默完成，之后随时打开即用！
+            </p>
           </div>
         )}
 
@@ -876,10 +891,10 @@ export function SeasonalAlbumView() {
           <div style={{ textAlign: 'center', padding: '56px 20px', maxWidth: 520, margin: '0 auto' }}>
             <h2 style={{ color: '#fff', fontSize: 18, marginBottom: 8 }}>欢迎使用海色限定图鉴 poi 插件版</h2>
             <p style={{ color: '#94a3b8', fontSize: 13, marginBottom: 18 }}>
-              本插件直接共用 poi 实时游戏主数据、海色相簿本地立绘/语音缓存（KanColle/）与 poi-plugin-subtitle 字幕库，不产生任何重复的媒体文件。点击下方开始首次扫描：
+              当前已关闭“后台自动扫描”。点击下方可立即手动扫描，或点右上角重新开启「后台自动」实现打开即用：
             </p>
             <button className="kcsa-btn kcsa-btn-primary" style={{ padding: '9px 22px', fontSize: 13 }} onClick={() => handleScan(false)}>
-              开始扫描当前期间限定实装
+              立即扫描当前期间限定实装
             </button>
           </div>
         )}

@@ -75,8 +75,9 @@ try {
   const html = renderToStaticMarkup(React.createElement(plugin.reactClass));
   assert(html.includes('kcsa-root'), 'Root renders with scoped .kcsa-root wrapper');
   assert(html.includes('海色限定图鉴 (poi 插件版)'), 'Header renders plugin title');
+  assert(html.includes('后台自动：开'), 'Header displays background auto-scan enabled by default');
   assert(html.includes('共享状态'), 'Header displays shared-resource status button');
-  assert(html.includes('同步最新实装'), 'Header displays live scan button');
+  assert(html.includes('立即同步'), 'Header displays manual sync button');
 
   // 4. Verify zero runtime dependencies in package.json
   const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));

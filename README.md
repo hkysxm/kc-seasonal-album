@@ -16,11 +16,12 @@
    - 直接读取 `<APPDATA_PATH>/poi-plugin-subtitle/i18n/` 或 `poi-plugin-subtitle/data/` 内的中日文字幕文件。
 4. **原生 Chromium `<canvas>` 像素级去重（零 `pngjs` 依赖）**
    - 使用 Electron 内置 `<canvas>` 完成 64×64 RGBA 视觉比对，自动剔除下线回归常驻与 PNG 重压缩误报，无需安装任何第三方图像处理依赖。
-5. **联动海色相簿 IPC & 遵循 poi 设置**
+5. **后台自动扫描、打开即用**
+   - `poi` 启动 6 秒后自动在后台静默检查缓存：首次运行、游戏维护更新（监听 `api_start2/getData` 校验主数据指纹变化）或缓存超过 6 小时时自动在后台更新，打开插件窗口即刻显示最新结果（顶部提供「后台自动：开/关」切换与「立即同步」按钮）。
+6. **联动海色相簿 & 遵循 poi 设置**
    - 自动检测 `window.ipc.access('NavyAlbum')`，已安装海色相簿时，详情页支持一键**“在海色相簿中查看”**；
-   - 自动跟随 `poi` 当前服务器地址与音量设置；
-   - 监听 `api_start2/getData`，游戏维护登录后自动提示同步最新限定实装，并支持按需从日Wiki（`wikiwiki.jp/kancolle/`）拉取最新季节台词。
-6. **自身仅存轻量元数据索引**
+   - 自动跟随 `poi` 当前服务器地址与音量设置，并支持按需从日Wiki（`wikiwiki.jp/kancolle/`）拉取最新季节台词。
+7. **自身仅存轻量元数据索引**
    - 仅在 `<APPDATA_PATH>/poi-plugin-seasonal-album/` 保存紧凑 JSON 指纹索引（约百 KB 级），不存储任何媒体文件。
 
 ---

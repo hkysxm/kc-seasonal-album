@@ -32,8 +32,14 @@ __export(index_exports, {
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/SeasonalAlbumView.jsx
-var import_react = __toESM(require("react"));
+// src/bgScanner.js
+var import_node_crypto2 = __toESM(require("crypto"));
+
+// src/scanner.js
+var import_node_crypto = __toESM(require("crypto"));
+
+// src/canvasVerifier.js
+var import_node_fs2 = __toESM(require("fs"));
 
 // src/net.js
 var import_node_http = __toESM(require("http")), import_node_https = __toESM(require("https")), import_node_zlib = __toESM(require("zlib")), HTTP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", httpsAgent = new import_node_https.default.Agent({ keepAlive: !0, maxSockets: 64 }), httpAgent = new import_node_http.default.Agent({ keepAlive: !0, maxSockets: 64 });
@@ -666,91 +672,7 @@ function getResourceSharingSummary() {
   };
 }
 
-// src/jpWiki.js
-var JPWIKI_CACHE_FILE = "jpwiki-seasonal-voices.json", JPWIKI_TTL = 720 * 60 * 1e3, jpWikiMem = null, lastReqAt = 0, queue = Promise.resolve();
-function getCache() {
-  return jpWikiMem || (jpWikiMem = readPluginCache(JPWIKI_CACHE_FILE) || {}), jpWikiMem;
-}
-function flushJpWikiCache() {
-  jpWikiMem && writePluginCache(JPWIKI_CACHE_FILE, jpWikiMem);
-}
-function decodeHtml(str) {
-  return str.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
-}
-function normalizeJpWikiShipName(jpName) {
-  return jpName ? jpName.replace(
-    /(改二?[甲乙丙丁戊特航補襲偵哨護]?(\(.*\))?|改三.*|改|Deux|due|due\s*改|Mod\.\d+|Mk\.II|amélioration|Flight\s*II|zwei|drei|Andere)$/i,
-    ""
-  ).trim() : "";
-}
-function expectedJpSeasonKeywords(isoDate) {
-  if (!isoDate || isoDate.length < 10) return [];
-  let month = Number(isoDate.slice(5, 7)), day = Number(isoDate.slice(8, 10));
-  return month === 12 && day >= 25 ? ["\u5E74\u672B", "\u5927\u6383\u9664", "\u5E74\u306E\u702C"] : month === 12 ? ["\u30AF\u30EA\u30B9\u30DE\u30B9", "Xmas", "\u51AC", "\u5E74\u672B"] : month === 1 && day <= 24 ? ["\u65B0\u5E74", "\u65B0\u6625", "\u6674\u7740", "\u6B63\u6708"] : month === 1 && day >= 25 || month === 2 && day <= 10 ? ["\u7BC0\u5206"] : month === 2 ? ["\u30D0\u30EC\u30F3\u30BF\u30A4\u30F3", "\u51AC"] : month === 3 && day <= 19 ? ["\u30DB\u30EF\u30A4\u30C8\u30C7\u30FC", "\u6843\u306E\u7BC0\u53E5", "\u3072\u306A\u796D\u308A", "\u96DB\u796D\u308A"] : month === 3 || month === 4 && day <= 20 ? ["\u6625", "\u82B1\u898B", "\u304A\u82B1\u898B", "\u685C"] : month === 4 && day >= 21 || month === 5 && day <= 15 ? ["\u5468\u5E74"] : month === 5 || month === 6 || month === 7 && day <= 10 ? ["\u6885\u96E8", "\u521D\u590F"] : month === 7 || month === 8 || month === 9 && day <= 10 ? ["\u590F", "\u76DB\u590F", "\u6C34\u7740", "\u6D74\u8863", "\u6669\u590F"] : month === 9 || month === 10 && day <= 20 ? ["\u79CB", "\u521D\u79CB", "\u79CB\u5200\u9B5A", "\u6D74\u8863"] : month === 10 && day >= 21 || month === 11 && day <= 15 ? ["\u30CF\u30ED\u30A6\u30A3\u30F3", "\u79CB\u5200\u9B5A", "\u6669\u79CB", "\u79CB"] : ["\u6669\u79CB", "\u51AC", "\u79CB"];
-}
-function parseJpWikiHtml(html) {
-  let entries = [], rows = html.match(/<tr[^>]*>[\s\S]*?<\/tr>/gi) || [], currentSeason = "", SEASON_HEAD_RE = /^(新春|新年|節分|バレンタイン|ホワイトデー|桃の節句|ひな祭り|春|お花見|花見|\d+周年|[一二三四五六七八九十]+周年|梅雨|初夏|夏|盛夏|水着|晩夏|浴衣|秋|初秋|秋刀魚|ハロウィン|晩秋|冬|クリスマス|年末|大掃除|年の瀬|決戦前夜|その他)/;
-  for (let row of rows) {
-    let cells = [...row.matchAll(/<(th|td)[^>]*>([\s\S]*?)<\/\1>/gi)].map(
-      (m) => decodeHtml(
-        m[2].replace(/<br\s*\/?>/gi, `
-`).replace(/<[^>]+>/g, "").replace(/\r/g, "").trim()
-      )
-    );
-    if (cells.length < 2 || cells[0] === "\u5B63\u7BC0" || cells[0] === "\u30A4\u30D9\u30F3\u30C8" || cells[0] === "\u7121\u5370") continue;
-    let seasonCell = "", quoteCell = "", noteCell = "", firstShort = cells[0].length > 0 && cells[0].length <= 24 && !/[。！？!?]/.test(cells[0]), secondShort = cells[1].length > 0 && cells[1].length <= 24 && !/[。！？!?]/.test(cells[1]);
-    if (firstShort && secondShort && cells.length >= 3 && cells[2].length > 6)
-      seasonCell = cells[1] || cells[0], quoteCell = cells[2], noteCell = cells[cells.length - 1] || "";
-    else if (firstShort && cells[1].length > 6)
-      seasonCell = cells[0], quoteCell = cells[1], noteCell = cells[cells.length - 1] || "";
-    else if (cells[0].length > 12 && /[。！？!?、…]/.test(cells[0]))
-      seasonCell = currentSeason, quoteCell = cells[0], noteCell = cells[cells.length - 1] || "";
-    else {
-      firstShort && SEASON_HEAD_RE.test(cells[0]) && (currentSeason = cells[0]);
-      continue;
-    }
-    seasonCell && (currentSeason = seasonCell);
-    let cleanQuote = quoteCell.replace(/\n+/g, " ").replace(/\s+/g, " ").trim();
-    !cleanQuote || /^[◯〇○×\-ー—\s]+$/.test(cleanQuote) || entries.push({
-      season: (seasonCell || currentSeason || "\u671F\u9593\u9650\u5B9A").replace(/\s+/g, " ").trim(),
-      ja: cleanQuote,
-      note: noteCell && !/^[◯〇○×\-ー—\s]+$/.test(noteCell) ? noteCell : ""
-    });
-  }
-  return entries;
-}
-function fetchJpWikiSeasonalVoices(jpName, { force = !1 } = {}) {
-  let baseName = normalizeJpWikiShipName(jpName);
-  if (!baseName) return Promise.resolve({ baseName: "", entries: [], sourceUrl: "" });
-  let cache = getCache(), cached = cache[baseName];
-  if (!force && cached && Date.now() - cached.fetchedAt < JPWIKI_TTL)
-    return Promise.resolve(cached);
-  let pageUrl = `https://wikiwiki.jp/kancolle/${encodeURIComponent(`${baseName}/\u5B63\u7BC0\u30DC\u30A4\u30B9`)}`, task = queue.then(async () => {
-    let waitMs = Math.max(0, 1200 - (Date.now() - lastReqAt));
-    waitMs > 0 && await new Promise((r) => setTimeout(r, waitMs)), lastReqAt = Date.now();
-    try {
-      let res = await fetchText(pageUrl, { timeoutMs: 12e3, retries: 1 });
-      if (res.status === 429 && (await new Promise((r) => setTimeout(r, 3500)), lastReqAt = Date.now(), res = await fetchText(pageUrl, { timeoutMs: 12e3, retries: 0 })), res.status === 429)
-        return { baseName, entries: [], sourceUrl: pageUrl, rateLimited: !0 };
-      let entries = res.ok ? parseJpWikiHtml(res.text) : [], rec = { fetchedAt: Date.now(), baseName, entries, sourceUrl: pageUrl };
-      return cache[baseName] = rec, rec;
-    } catch {
-      return { baseName, entries: [], sourceUrl: pageUrl };
-    }
-  });
-  return queue = task.catch(() => {
-  }), task;
-}
-function pickJpWikiQuoteForDate(entries, isoDate, slotIndex = 0) {
-  if (!entries || entries.length === 0) return null;
-  let keywords = expectedJpSeasonKeywords(isoDate);
-  if (keywords.length === 0) return null;
-  let matched = entries.filter((e) => keywords.some((kw) => e.season.includes(kw)));
-  return matched.length === 0 ? null : matched[Math.min(slotIndex, matched.length - 1)] || matched[matched.length - 1];
-}
-
 // src/canvasVerifier.js
-var import_node_fs2 = __toESM(require("fs"));
 var GRID = 64, FP_CACHE_FILE = "base-cg-fingerprints-v1.json", fpCacheMem = null;
 function getFpCache() {
   return fpCacheMem || (fpCacheMem = readPluginCache(FP_CACHE_FILE) || {}), fpCacheMem;
@@ -844,6 +766,89 @@ async function verifyLiveCgIsSeasonal(liveUrl, liveRelPath, expectedSize, chainB
     maxPatchCount: best ? best.cmp.maxPatchCount : 64,
     dimChanged: best ? best.cmp.dimChanged : !1
   };
+}
+
+// src/jpWiki.js
+var JPWIKI_CACHE_FILE = "jpwiki-seasonal-voices.json", JPWIKI_TTL = 720 * 60 * 1e3, jpWikiMem = null, lastReqAt = 0, queue = Promise.resolve();
+function getCache() {
+  return jpWikiMem || (jpWikiMem = readPluginCache(JPWIKI_CACHE_FILE) || {}), jpWikiMem;
+}
+function flushJpWikiCache() {
+  jpWikiMem && writePluginCache(JPWIKI_CACHE_FILE, jpWikiMem);
+}
+function decodeHtml(str) {
+  return str.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+function normalizeJpWikiShipName(jpName) {
+  return jpName ? jpName.replace(
+    /(改二?[甲乙丙丁戊特航補襲偵哨護]?(\(.*\))?|改三.*|改|Deux|due|due\s*改|Mod\.\d+|Mk\.II|amélioration|Flight\s*II|zwei|drei|Andere)$/i,
+    ""
+  ).trim() : "";
+}
+function expectedJpSeasonKeywords(isoDate) {
+  if (!isoDate || isoDate.length < 10) return [];
+  let month = Number(isoDate.slice(5, 7)), day = Number(isoDate.slice(8, 10));
+  return month === 12 && day >= 25 ? ["\u5E74\u672B", "\u5927\u6383\u9664", "\u5E74\u306E\u702C"] : month === 12 ? ["\u30AF\u30EA\u30B9\u30DE\u30B9", "Xmas", "\u51AC", "\u5E74\u672B"] : month === 1 && day <= 24 ? ["\u65B0\u5E74", "\u65B0\u6625", "\u6674\u7740", "\u6B63\u6708"] : month === 1 && day >= 25 || month === 2 && day <= 10 ? ["\u7BC0\u5206"] : month === 2 ? ["\u30D0\u30EC\u30F3\u30BF\u30A4\u30F3", "\u51AC"] : month === 3 && day <= 19 ? ["\u30DB\u30EF\u30A4\u30C8\u30C7\u30FC", "\u6843\u306E\u7BC0\u53E5", "\u3072\u306A\u796D\u308A", "\u96DB\u796D\u308A"] : month === 3 || month === 4 && day <= 20 ? ["\u6625", "\u82B1\u898B", "\u304A\u82B1\u898B", "\u685C"] : month === 4 && day >= 21 || month === 5 && day <= 15 ? ["\u5468\u5E74"] : month === 5 || month === 6 || month === 7 && day <= 10 ? ["\u6885\u96E8", "\u521D\u590F"] : month === 7 || month === 8 || month === 9 && day <= 10 ? ["\u590F", "\u76DB\u590F", "\u6C34\u7740", "\u6D74\u8863", "\u6669\u590F"] : month === 9 || month === 10 && day <= 20 ? ["\u79CB", "\u521D\u79CB", "\u79CB\u5200\u9B5A", "\u6D74\u8863"] : month === 10 && day >= 21 || month === 11 && day <= 15 ? ["\u30CF\u30ED\u30A6\u30A3\u30F3", "\u79CB\u5200\u9B5A", "\u6669\u79CB", "\u79CB"] : ["\u6669\u79CB", "\u51AC", "\u79CB"];
+}
+function parseJpWikiHtml(html) {
+  let entries = [], rows = html.match(/<tr[^>]*>[\s\S]*?<\/tr>/gi) || [], currentSeason = "", SEASON_HEAD_RE = /^(新春|新年|節分|バレンタイン|ホワイトデー|桃の節句|ひな祭り|春|お花見|花見|\d+周年|[一二三四五六七八九十]+周年|梅雨|初夏|夏|盛夏|水着|晩夏|浴衣|秋|初秋|秋刀魚|ハロウィン|晩秋|冬|クリスマス|年末|大掃除|年の瀬|決戦前夜|その他)/;
+  for (let row of rows) {
+    let cells = [...row.matchAll(/<(th|td)[^>]*>([\s\S]*?)<\/\1>/gi)].map(
+      (m) => decodeHtml(
+        m[2].replace(/<br\s*\/?>/gi, `
+`).replace(/<[^>]+>/g, "").replace(/\r/g, "").trim()
+      )
+    );
+    if (cells.length < 2 || cells[0] === "\u5B63\u7BC0" || cells[0] === "\u30A4\u30D9\u30F3\u30C8" || cells[0] === "\u7121\u5370") continue;
+    let seasonCell = "", quoteCell = "", noteCell = "", firstShort = cells[0].length > 0 && cells[0].length <= 24 && !/[。！？!?]/.test(cells[0]), secondShort = cells[1].length > 0 && cells[1].length <= 24 && !/[。！？!?]/.test(cells[1]);
+    if (firstShort && secondShort && cells.length >= 3 && cells[2].length > 6)
+      seasonCell = cells[1] || cells[0], quoteCell = cells[2], noteCell = cells[cells.length - 1] || "";
+    else if (firstShort && cells[1].length > 6)
+      seasonCell = cells[0], quoteCell = cells[1], noteCell = cells[cells.length - 1] || "";
+    else if (cells[0].length > 12 && /[。！？!?、…]/.test(cells[0]))
+      seasonCell = currentSeason, quoteCell = cells[0], noteCell = cells[cells.length - 1] || "";
+    else {
+      firstShort && SEASON_HEAD_RE.test(cells[0]) && (currentSeason = cells[0]);
+      continue;
+    }
+    seasonCell && (currentSeason = seasonCell);
+    let cleanQuote = quoteCell.replace(/\n+/g, " ").replace(/\s+/g, " ").trim();
+    !cleanQuote || /^[◯〇○×\-ー—\s]+$/.test(cleanQuote) || entries.push({
+      season: (seasonCell || currentSeason || "\u671F\u9593\u9650\u5B9A").replace(/\s+/g, " ").trim(),
+      ja: cleanQuote,
+      note: noteCell && !/^[◯〇○×\-ー—\s]+$/.test(noteCell) ? noteCell : ""
+    });
+  }
+  return entries;
+}
+function fetchJpWikiSeasonalVoices(jpName, { force = !1 } = {}) {
+  let baseName = normalizeJpWikiShipName(jpName);
+  if (!baseName) return Promise.resolve({ baseName: "", entries: [], sourceUrl: "" });
+  let cache = getCache(), cached = cache[baseName];
+  if (!force && cached && Date.now() - cached.fetchedAt < JPWIKI_TTL)
+    return Promise.resolve(cached);
+  let pageUrl = `https://wikiwiki.jp/kancolle/${encodeURIComponent(`${baseName}/\u5B63\u7BC0\u30DC\u30A4\u30B9`)}`, task = queue.then(async () => {
+    let waitMs = Math.max(0, 1200 - (Date.now() - lastReqAt));
+    waitMs > 0 && await new Promise((r) => setTimeout(r, waitMs)), lastReqAt = Date.now();
+    try {
+      let res = await fetchText(pageUrl, { timeoutMs: 12e3, retries: 1 });
+      if (res.status === 429 && (await new Promise((r) => setTimeout(r, 3500)), lastReqAt = Date.now(), res = await fetchText(pageUrl, { timeoutMs: 12e3, retries: 0 })), res.status === 429)
+        return { baseName, entries: [], sourceUrl: pageUrl, rateLimited: !0 };
+      let entries = res.ok ? parseJpWikiHtml(res.text) : [], rec = { fetchedAt: Date.now(), baseName, entries, sourceUrl: pageUrl };
+      return cache[baseName] = rec, rec;
+    } catch {
+      return { baseName, entries: [], sourceUrl: pageUrl };
+    }
+  });
+  return queue = task.catch(() => {
+  }), task;
+}
+function pickJpWikiQuoteForDate(entries, isoDate, slotIndex = 0) {
+  if (!entries || entries.length === 0) return null;
+  let keywords = expectedJpSeasonKeywords(isoDate);
+  if (keywords.length === 0) return null;
+  let matched = entries.filter((e) => keywords.some((kw) => e.season.includes(kw)));
+  return matched.length === 0 ? null : matched[Math.min(slotIndex, matched.length - 1)] || matched[matched.length - 1];
 }
 
 // src/scanner.js
@@ -1474,11 +1479,15 @@ async function runFullScan({ serverHostOverride = "", forceWiki = !1, onProgress
   for (let c of characters)
     for (let d of new Set([c.latestCgDate, c.latestVoiceDate].filter(Boolean)))
       waveCounts[d] = (waveCounts[d] || 0) + 1;
-  let updateWaves = Object.entries(waveCounts).map(([date, count]) => ({ date, count })).sort((a, b) => b.date.localeCompare(a.date)), cgChars = characters.filter((c) => c.hasSeasonalCg), voiceChars = characters.filter((c) => c.hasSeasonalVoice), bothChars = characters.filter((c) => c.hasSeasonalCg && c.hasSeasonalVoice), result = {
+  let updateWaves = Object.entries(waveCounts).map(([date, count]) => ({ date, count })).sort((a, b) => b.date.localeCompare(a.date)), cgChars = characters.filter((c) => c.hasSeasonalCg), voiceChars = characters.filter((c) => c.hasSeasonalVoice), bothChars = characters.filter((c) => c.hasSeasonalCg && c.hasSeasonalVoice), hashObj = import_node_crypto.default.createHash("sha1");
+  for (let g of [...master.api_mst_shipgraph || []].filter((x) => x && x.api_id <= 1500).sort((a, b) => a.api_id - b.api_id))
+    hashObj.update(`${g.api_id}:${g.api_filename || ""}:${(g.api_version || []).join(",")};`);
+  let start2Hash = hashObj.digest("hex").slice(0, 16), result = {
     scannedAt: (/* @__PURE__ */ new Date()).toISOString(),
     durationMs: Date.now() - startedAt,
     serverHost,
     masterSource: master.sourceLabel,
+    start2Hash,
     stats: {
       totalPlayerForms: allForms.length,
       activeCharacters: characters.length,
@@ -1500,6 +1509,141 @@ async function runFullScan({ serverHostOverride = "", forceWiki = !1, onProgress
     total: 1
   }), result;
 }
+
+// src/bgScanner.js
+var AUTO_SCAN_CONFIG_KEY = "plugin.poi-plugin-seasonal-album.autoScan", STALE_AFTER_MS = 360 * 60 * 1e3, START2_MIN_GAP_MS = 10800 * 1e3, STARTUP_DELAY_MS = 6e3, PERIODIC_CHECK_MS = 1800 * 1e3;
+function computeStart2Hash(graphs) {
+  if (!Array.isArray(graphs) || graphs.length === 0) return "";
+  let playerGraphs = graphs.filter((g) => g && g.api_id <= 1500).sort((a, b) => a.api_id - b.api_id), h = import_node_crypto2.default.createHash("sha1");
+  for (let g of playerGraphs)
+    h.update(`${g.api_id}:${g.api_filename || ""}:${(g.api_version || []).join(",")};`);
+  return h.digest("hex").slice(0, 16);
+}
+function getLivePoiStart2Hash() {
+  var _a, _b, _c;
+  try {
+    let graphs = typeof window < "u" ? (_c = (_b = (_a = window.getStore) == null ? void 0 : _a.call(window)) == null ? void 0 : _b.const) == null ? void 0 : _c.$shipgraph : null;
+    return computeStart2Hash(graphs);
+  } catch {
+    return "";
+  }
+}
+function getAutoScanEnabled() {
+  var _a;
+  try {
+    if (typeof window < "u" && ((_a = window.config) != null && _a.get))
+      return window.config.get(AUTO_SCAN_CONFIG_KEY, !0) !== !1;
+  } catch {
+  }
+  return !0;
+}
+function setAutoScanEnabled(enabled) {
+  var _a;
+  try {
+    typeof window < "u" && ((_a = window.config) != null && _a.set) && window.config.set(AUTO_SCAN_CONFIG_KEY, !!enabled);
+  } catch {
+  }
+  bgState.autoScan = !!enabled, notifyListeners();
+}
+var listeners = /* @__PURE__ */ new Set(), activePromise = null, startupTimer = null, periodicTimer = null, start2Timer = null, bgState = {
+  data: null,
+  scanning: !1,
+  progress: null,
+  error: "",
+  reason: "",
+  autoScan: !0,
+  initialized: !1
+};
+function ensureInit() {
+  bgState.initialized || (bgState.initialized = !0, bgState.autoScan = getAutoScanEnabled(), bgState.data = getCachedScanResult());
+}
+function notifyListeners() {
+  let snapshot = getBgState();
+  for (let fn of listeners)
+    try {
+      fn(snapshot);
+    } catch {
+    }
+}
+function getBgState() {
+  return ensureInit(), {
+    data: bgState.data,
+    scanning: bgState.scanning,
+    progress: bgState.progress,
+    error: bgState.error,
+    reason: bgState.reason,
+    autoScan: bgState.autoScan
+  };
+}
+function subscribeBgState(listener) {
+  return ensureInit(), listeners.add(listener), () => listeners.delete(listener);
+}
+function clearBgError() {
+  bgState.error = "", notifyListeners();
+}
+function shouldAutoScan({ fromStart2Event = !1 } = {}) {
+  if (ensureInit(), !bgState.autoScan) return { needed: !1, reason: "" };
+  let cached = bgState.data || getCachedScanResult();
+  if (!cached) return { needed: !0, reason: "\u9996\u6B21\u521D\u59CB\u5316\u540E\u53F0\u81EA\u52A8\u626B\u63CF" };
+  let liveHash = getLivePoiStart2Hash();
+  if (liveHash && cached.start2Hash && liveHash !== cached.start2Hash)
+    return { needed: !0, reason: "\u68C0\u6D4B\u5230\u6E38\u620F\u7EF4\u62A4\u66F4\u65B0 (api_start2 \u53D8\u5316)" };
+  let ageMs = cached.scannedAt ? Date.now() - Date.parse(cached.scannedAt) : 1 / 0, threshold = fromStart2Event ? START2_MIN_GAP_MS : STALE_AFTER_MS;
+  return !Number.isFinite(ageMs) || ageMs > threshold ? {
+    needed: !0,
+    reason: fromStart2Event ? "\u767B\u5F55\u6E38\u620F\u4F8B\u884C\u540C\u6B65" : "\u5B9A\u65F6\u540E\u53F0\u66F4\u65B0 (\u8D85\u8FC7 6 \u5C0F\u65F6)"
+  } : { needed: !1, reason: "" };
+}
+function triggerScan({
+  serverHostOverride = "",
+  forceWiki = !1,
+  reason = "\u624B\u52A8\u540C\u6B65"
+} = {}) {
+  return ensureInit(), activePromise || (bgState.scanning = !0, bgState.error = "", bgState.reason = reason, bgState.progress = {
+    stage: "metadata",
+    message: `${reason}\uFF1A\u6B63\u5728\u8BFB\u53D6\u5171\u4EAB\u4E3B\u6570\u636E\u4E0E\u5E38\u9A7B\u57FA\u51C6\u5E93...`,
+    current: 0,
+    total: 1
+  }, notifyListeners(), activePromise = runFullScan({
+    serverHostOverride,
+    forceWiki,
+    onProgress: (p) => {
+      bgState.progress = p, notifyListeners();
+    }
+  }).then((result) => (bgState.data = result, bgState.error = "", result)).catch((err) => {
+    throw bgState.error = `\u626B\u63CF\u5931\u8D25\uFF1A${(err == null ? void 0 : err.message) || String(err)}`, err;
+  }).finally(() => {
+    bgState.scanning = !1, bgState.progress = null, bgState.reason = "", activePromise = null, notifyListeners();
+  }), activePromise);
+}
+function maybeAutoScan(opts = {}) {
+  if (activePromise) return activePromise;
+  let check = shouldAutoScan(opts);
+  return check.needed ? triggerScan({
+    forceWiki: check.reason.includes("api_start2"),
+    reason: check.reason
+  }).catch((err) => {
+    console.warn("[SeasonalAlbum] Background auto-scan warning:", (err == null ? void 0 : err.message) || err);
+  }) : null;
+}
+function notifyStart2Updated() {
+  clearSharedFileLookupCache(), start2Timer && clearTimeout(start2Timer), start2Timer = setTimeout(() => {
+    start2Timer = null, maybeAutoScan({ fromStart2Event: !0 });
+  }, 3e3);
+}
+function startBackgroundScheduler() {
+  ensureInit(), stopBackgroundScheduler(), startupTimer = setTimeout(() => {
+    startupTimer = null, maybeAutoScan({ fromStart2Event: !1 });
+  }, STARTUP_DELAY_MS), periodicTimer = setInterval(() => {
+    maybeAutoScan({ fromStart2Event: !1 });
+  }, PERIODIC_CHECK_MS);
+}
+function stopBackgroundScheduler() {
+  startupTimer && (clearTimeout(startupTimer), startupTimer = null), periodicTimer && (clearInterval(periodicTimer), periodicTimer = null), start2Timer && (clearTimeout(start2Timer), start2Timer = null);
+}
+
+// src/SeasonalAlbumView.jsx
+var import_react = __toESM(require("react"));
 
 // src/styles.js
 var SCOPED_CSS = `
@@ -2414,7 +2558,7 @@ function ShipDetailModal({
   })))))));
 }
 function SeasonalAlbumView() {
-  let [serverId, setServerId] = (0, import_react.useState)("poi"), [scanData, setScanData] = (0, import_react.useState)(() => getCachedScanResult()), [scanning, setScanning] = (0, import_react.useState)(!1), [progress, setProgress] = (0, import_react.useState)(null), [error, setError] = (0, import_react.useState)(""), [masterUpdateNotice, setMasterUpdateNotice] = (0, import_react.useState)(!1), [showShareModal, setShowShareModal] = (0, import_react.useState)(!1), [shareInfo, setShareInfo] = (0, import_react.useState)(() => getResourceSharingSummary()), [contentFilter, setContentFilter] = (0, import_react.useState)("all"), [shipGroup, setShipGroup] = (0, import_react.useState)("all"), [waveDate, setWaveDate] = (0, import_react.useState)("all"), [query, setQuery] = (0, import_react.useState)(""), [sortMode, setSortMode] = (0, import_react.useState)("latest"), [layout, setLayout] = (0, import_react.useState)("grid"), [selectedRootId, setSelectedRootId] = (0, import_react.useState)(null), audioRef = (0, import_react.useRef)(null), [audioState, setAudioState] = (0, import_react.useState)(null), [audioLabel, setAudioLabel] = (0, import_react.useState)("");
+  let [serverId, setServerId] = (0, import_react.useState)("poi"), [bg, setBg] = (0, import_react.useState)(() => getBgState()), [showShareModal, setShowShareModal] = (0, import_react.useState)(!1), [shareInfo, setShareInfo] = (0, import_react.useState)(() => getResourceSharingSummary()), scanData = bg.data, scanning = bg.scanning, progress = bg.progress, error = bg.error, autoScan = bg.autoScan, [contentFilter, setContentFilter] = (0, import_react.useState)("all"), [shipGroup, setShipGroup] = (0, import_react.useState)("all"), [waveDate, setWaveDate] = (0, import_react.useState)("all"), [query, setQuery] = (0, import_react.useState)(""), [sortMode, setSortMode] = (0, import_react.useState)("latest"), [layout, setLayout] = (0, import_react.useState)("grid"), [selectedRootId, setSelectedRootId] = (0, import_react.useState)(null), audioRef = (0, import_react.useRef)(null), [audioState, setAudioState] = (0, import_react.useState)(null), [audioLabel, setAudioLabel] = (0, import_react.useState)("");
   (0, import_react.useEffect)(() => {
     let audio = new Audio();
     audioRef.current = audio;
@@ -2430,10 +2574,11 @@ function SeasonalAlbumView() {
       audio.pause(), audio.removeEventListener("timeupdate", onUpdate), audio.removeEventListener("pause", onPause), audio.removeEventListener("play", onPlay), audio.removeEventListener("ended", onEnded);
     };
   }, []), (0, import_react.useEffect)(() => {
-    let onStart2 = () => {
-      setMasterUpdateNotice(!0), setShareInfo(getResourceSharingSummary());
-    };
-    return window.addEventListener("kcsa:start2-updated", onStart2), () => window.removeEventListener("kcsa:start2-updated", onStart2);
+    setBg(getBgState());
+    let unsub = subscribeBgState((next) => {
+      setBg(next), !next.scanning && next.data && setShareInfo(getResourceSharingSummary());
+    });
+    return maybeAutoScan({ fromStart2Event: !1 }), unsub;
   }, []);
   let handleTogglePlay = (0, import_react.useCallback)(
     (form, voiceId, label) => {
@@ -2452,23 +2597,16 @@ function SeasonalAlbumView() {
     },
     [audioState == null ? void 0 : audioState.key, serverId]
   ), handleScan = (0, import_react.useCallback)(
-    async (forceWiki = !1) => {
+    (forceWiki = !1) => {
       var _a;
-      if (!scanning) {
-        setScanning(!0), setError(""), setMasterUpdateNotice(!1), setProgress({ stage: "metadata", message: "\u51C6\u5907\u626B\u63CF...", current: 0, total: 1 });
-        try {
-          let res = await runFullScan({
-            serverHostOverride: ((_a = GAME_SERVERS.find((s) => s.id === serverId)) == null ? void 0 : _a.host) || "",
-            forceWiki,
-            onProgress: (p) => setProgress(p)
-          });
-          setScanData(res), setWaveDate("all"), setShareInfo(getResourceSharingSummary());
-        } catch (err) {
-          setError(`\u626B\u63CF\u5931\u8D25\uFF1A${err.message || String(err)}`);
-        } finally {
-          setScanning(!1), setProgress(null);
-        }
-      }
+      scanning || triggerScan({
+        serverHostOverride: ((_a = GAME_SERVERS.find((s) => s.id === serverId)) == null ? void 0 : _a.host) || "",
+        forceWiki,
+        reason: "\u624B\u52A8\u540C\u6B65"
+      }).then(() => {
+        setWaveDate("all"), setShareInfo(getResourceSharingSummary());
+      }).catch(() => {
+      });
     },
     [scanning, serverId]
   ), filtered = (0, import_react.useMemo)(() => {
@@ -2523,6 +2661,15 @@ function SeasonalAlbumView() {
   ), /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
+      className: `kcsa-btn ${autoScan ? "kcsa-btn-active" : ""}`,
+      onClick: () => setAutoScanEnabled(!autoScan),
+      title: "\u5F00\u542F\u540E\uFF1Apoi \u542F\u52A8\u3001\u6E38\u620F\u7EF4\u62A4\u66F4\u65B0(api_start2)\u6216\u8D85\u8FC76\u5C0F\u65F6\u5C06\u81EA\u52A8\u5728\u540E\u53F0\u9759\u9ED8\u626B\u63CF\uFF0C\u6253\u5F00\u7A97\u53E3\u5373\u7528"
+    },
+    "\u540E\u53F0\u81EA\u52A8\uFF1A",
+    autoScan ? "\u5F00" : "\u5173"
+  ), /* @__PURE__ */ import_react.default.createElement(
+    "button",
+    {
       className: "kcsa-btn kcsa-btn-emerald",
       onClick: () => {
         setShareInfo(getResourceSharingSummary()), setShowShareModal(!0);
@@ -2538,8 +2685,8 @@ function SeasonalAlbumView() {
       disabled: scanning,
       onClick: () => handleScan(!0)
     },
-    scanning ? "\u626B\u63CF\u4E2D..." : "\u540C\u6B65\u6700\u65B0\u5B9E\u88C5"
-  ))), scanning && progress && /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-progress-wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-progress-head" }, /* @__PURE__ */ import_react.default.createElement("span", null, progress.message), /* @__PURE__ */ import_react.default.createElement("span", null, progressPct, "%")), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-progress-track" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-progress-fill", style: { width: `${progressPct}%` } })))), /* @__PURE__ */ import_react.default.createElement("main", { className: "kcsa-main" }, masterUpdateNotice && /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-banner kcsa-banner-info" }, /* @__PURE__ */ import_react.default.createElement("span", null, "\u68C0\u6D4B\u5230 poi \u521A\u63A5\u6536\u5230\u6700\u65B0\u7684\u6E38\u620F\u4E3B\u6570\u636E (api_start2)\uFF0C\u5EFA\u8BAE\u91CD\u65B0\u626B\u63CF\u4EE5\u540C\u6B65\u6700\u65B0\u9650\u5B9A\u5B9E\u88C5\u3002"), /* @__PURE__ */ import_react.default.createElement("button", { className: "kcsa-btn kcsa-btn-primary", onClick: () => handleScan(!1) }, "\u7ACB\u5373\u626B\u63CF")), error && /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-banner kcsa-banner-err" }, /* @__PURE__ */ import_react.default.createElement("span", null, error), /* @__PURE__ */ import_react.default.createElement("button", { className: "kcsa-btn", onClick: () => setError("") }, "\u2715")), !scanData && !scanning && /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", padding: "56px 20px", maxWidth: 520, margin: "0 auto" } }, /* @__PURE__ */ import_react.default.createElement("h2", { style: { color: "#fff", fontSize: 18, marginBottom: 8 } }, "\u6B22\u8FCE\u4F7F\u7528\u6D77\u8272\u9650\u5B9A\u56FE\u9274 poi \u63D2\u4EF6\u7248"), /* @__PURE__ */ import_react.default.createElement("p", { style: { color: "#94a3b8", fontSize: 13, marginBottom: 18 } }, "\u672C\u63D2\u4EF6\u76F4\u63A5\u5171\u7528 poi \u5B9E\u65F6\u6E38\u620F\u4E3B\u6570\u636E\u3001\u6D77\u8272\u76F8\u7C3F\u672C\u5730\u7ACB\u7ED8/\u8BED\u97F3\u7F13\u5B58\uFF08KanColle/\uFF09\u4E0E poi-plugin-subtitle \u5B57\u5E55\u5E93\uFF0C\u4E0D\u4EA7\u751F\u4EFB\u4F55\u91CD\u590D\u7684\u5A92\u4F53\u6587\u4EF6\u3002\u70B9\u51FB\u4E0B\u65B9\u5F00\u59CB\u9996\u6B21\u626B\u63CF\uFF1A"), /* @__PURE__ */ import_react.default.createElement("button", { className: "kcsa-btn kcsa-btn-primary", style: { padding: "9px 22px", fontSize: 13 }, onClick: () => handleScan(!1) }, "\u5F00\u59CB\u626B\u63CF\u5F53\u524D\u671F\u95F4\u9650\u5B9A\u5B9E\u88C5")), scanData && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-stats" }, /* @__PURE__ */ import_react.default.createElement(
+    scanning ? "\u540E\u53F0\u626B\u63CF\u4E2D..." : "\u7ACB\u5373\u540C\u6B65"
+  ))), scanning && progress && /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-progress-wrap" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-progress-head" }, /* @__PURE__ */ import_react.default.createElement("span", null, progress.message), /* @__PURE__ */ import_react.default.createElement("span", null, progressPct, "%")), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-progress-track" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-progress-fill", style: { width: `${progressPct}%` } })))), /* @__PURE__ */ import_react.default.createElement("main", { className: "kcsa-main" }, error && /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-banner kcsa-banner-err" }, /* @__PURE__ */ import_react.default.createElement("span", null, error), /* @__PURE__ */ import_react.default.createElement("button", { className: "kcsa-btn", onClick: () => clearBgError() }, "\u2715")), !scanData && scanning && /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", padding: "56px 20px", maxWidth: 520, margin: "0 auto" } }, /* @__PURE__ */ import_react.default.createElement("h2", { style: { color: "#fff", fontSize: 17, marginBottom: 8 } }, "\u6B63\u5728\u540E\u53F0\u81EA\u52A8\u6784\u5EFA\u9996\u6B21\u9650\u5B9A\u56FE\u9274..."), /* @__PURE__ */ import_react.default.createElement("p", { style: { color: "#94a3b8", fontSize: 13 } }, (progress == null ? void 0 : progress.message) || "\u6B63\u5728\u8FDE\u63A5\u8230C\u8D44\u6E90\u670D\u4E0E\u5E38\u9A7B\u57FA\u51C6\u5E93..."), /* @__PURE__ */ import_react.default.createElement("p", { style: { color: "#64748b", fontSize: 11, marginTop: 10 } }, "\u4F60\u53EF\u4EE5\u5148\u5173\u95ED\u672C\u7A97\u53E3\u53BB\u73A9\u6E38\u620F\uFF0C\u626B\u63CF\u4F1A\u5728 poi \u540E\u53F0\u7EE7\u7EED\u9759\u9ED8\u5B8C\u6210\uFF0C\u4E4B\u540E\u968F\u65F6\u6253\u5F00\u5373\u7528\uFF01")), !scanData && !scanning && /* @__PURE__ */ import_react.default.createElement("div", { style: { textAlign: "center", padding: "56px 20px", maxWidth: 520, margin: "0 auto" } }, /* @__PURE__ */ import_react.default.createElement("h2", { style: { color: "#fff", fontSize: 18, marginBottom: 8 } }, "\u6B22\u8FCE\u4F7F\u7528\u6D77\u8272\u9650\u5B9A\u56FE\u9274 poi \u63D2\u4EF6\u7248"), /* @__PURE__ */ import_react.default.createElement("p", { style: { color: "#94a3b8", fontSize: 13, marginBottom: 18 } }, "\u5F53\u524D\u5DF2\u5173\u95ED\u201C\u540E\u53F0\u81EA\u52A8\u626B\u63CF\u201D\u3002\u70B9\u51FB\u4E0B\u65B9\u53EF\u7ACB\u5373\u624B\u52A8\u626B\u63CF\uFF0C\u6216\u70B9\u53F3\u4E0A\u89D2\u91CD\u65B0\u5F00\u542F\u300C\u540E\u53F0\u81EA\u52A8\u300D\u5B9E\u73B0\u6253\u5F00\u5373\u7528\uFF1A"), /* @__PURE__ */ import_react.default.createElement("button", { className: "kcsa-btn kcsa-btn-primary", style: { padding: "9px 22px", fontSize: 13 }, onClick: () => handleScan(!1) }, "\u7ACB\u5373\u626B\u63CF\u5F53\u524D\u671F\u95F4\u9650\u5B9A\u5B9E\u88C5")), scanData && /* @__PURE__ */ import_react.default.createElement(import_react.default.Fragment, null, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-stats" }, /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
       className: `kcsa-stat-card ${contentFilter === "all" ? "active" : ""}`,
@@ -2664,13 +2811,13 @@ var reactClass = SeasonalAlbumView, windowMode = !0, windowOptions = {
 };
 function handleGameResponse(e) {
   var _a;
-  ((_a = e == null ? void 0 : e.detail) == null ? void 0 : _a.path) === "/kcsapi/api_start2/getData" && (clearSharedFileLookupCache(), window.dispatchEvent(new CustomEvent("kcsa:start2-updated")));
+  ((_a = e == null ? void 0 : e.detail) == null ? void 0 : _a.path) === "/kcsapi/api_start2/getData" && notifyStart2Updated();
 }
 function pluginDidLoad() {
-  typeof window < "u" && window.addEventListener && window.addEventListener("game.response", handleGameResponse);
+  typeof window < "u" && window.addEventListener && window.addEventListener("game.response", handleGameResponse), startBackgroundScheduler();
 }
 function pluginWillUnload() {
-  typeof window < "u" && window.removeEventListener && window.removeEventListener("game.response", handleGameResponse);
+  stopBackgroundScheduler(), typeof window < "u" && window.removeEventListener && window.removeEventListener("game.response", handleGameResponse);
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
