@@ -13,11 +13,18 @@ import {
 } from './kcCrypto.js';
 import { loadMetadata } from './metadata.js';
 import { getCachedScanResult, runFullScan } from './scanner.js';
+import {
+  fetchJpWikiSeasonalVoices,
+  flushJpWikiCache,
+} from './jpWiki.js';
 import { getStandardSubtitlesForShip } from './voiceEnricher.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '../dist');
 const PORT = Number(process.env.PORT || 3842);
+const HOST = process.env.HOST || '127.0.0.1';
+const SCAN_SECRET = (process.env.SCAN_SECRET || '').trim();
+const AUTO_SCAN_INTERVAL_HOURS = Number(process.env.AUTO_SCAN_INTERVAL_HOURS || 0);
 
 const app = express();
 app.use(express.json());
@@ -71,6 +78,8 @@ app.get('/api/config', (_req, res) => {
     currentServerHost,
     shipGroupFilters: SHIP_GROUP_FILTERS,
     standardVoiceSlots: STANDARD_VOICE_SLOTS,
+    scanProtected: Boolean(SCAN_SECRET),
+    autoScanIntervalHours: AUTO_SCAN_INTERVAL_HOURS,
   });
 });
 
@@ -90,6 +99,10 @@ app.get('/api/scan/status', async (_req, res) => {
 
 // 3. SSE real-time scan endpoint
 app.get('/api/scan/stream', async (req, res) => {
+  if (SCAN_SECRET && req.query.token !== SCAN_SECRET) {
+    return res.status(401).json({ error: 'Unauthorized: invalid or missing scan token' });
+  }
+
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -152,6 +165,20 @@ app.get('/api/ship/:apiId/standard-voices', async (req, res) => {
   try {
     const subs = await getStandardSubtitlesForShip(apiId);
     res.json(subs);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 4b. On-demand 日Wiki (wikiwiki.jp/kancolle) seasonal voice lookup
+app.get('/api/jpwiki/seasonal', async (req, res) => {
+  const jpName = String(req.query.jpName || '').trim();
+  const force = req.query.force === '1' || req.query.force === 'true';
+  if (!jpName) return res.status(400).json({ error: 'Missing jpName' });
+  try {
+    const data = await fetchJpWikiSeasonalVoices(jpName, { force });
+    await flushJpWikiCache();
+    res.json(data);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -295,7 +322,47 @@ if (fs.existsSync(DIST_DIR)) {
   });
 }
 
-app.listen(PORT, '127.0.0.1', () => {
+function triggerBackgroundScan(reason) {
+  if (activeScanPromise) return;
+  console.log(`[AutoScan] Triggered (${reason})...`);
+  activeScanPromise = runFullScan({
+    serverHost: currentServerHost,
+    forceMetadata: true,
+    onProgress: (prog) => broadcastSse('progress', prog),
+  })
+    .then((result) => {
+      graphMapMem = null;
+      ykskMapMem = null;
+      console.log(
+        `[AutoScan] Done: ${result.stats.cgCharacters} CG chars, ${result.stats.voiceCharacters} voice chars (${(result.durationMs / 1000).toFixed(1)}s)`,
+      );
+      broadcastSse('result', result);
+    })
+    .catch((err) => {
+      console.error('[AutoScan] Failed:', err.message);
+      broadcastSse('scan-error', { message: err.message });
+    })
+    .finally(() => {
+      activeScanPromise = null;
+    });
+}
+
+app.listen(PORT, HOST, async () => {
   console.log(`\n  ⚓ 海色限定图鉴 (KC Seasonal Album) 已启动`);
-  console.log(`  ➜ 本地访问地址: http://localhost:${PORT}\n`);
+  console.log(`  ➜ 访问地址: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  if (SCAN_SECRET) {
+    console.log(`  ➜ 手动扫描保护: 已启用 (SCAN_SECRET)`);
+  }
+  if (AUTO_SCAN_INTERVAL_HOURS > 0) {
+    console.log(`  ➜ 定时自动扫描: 每 ${AUTO_SCAN_INTERVAL_HOURS} 小时执行一次`);
+    const cached = await getCachedScanResult();
+    if (!cached) {
+      triggerBackgroundScan('startup-no-cache');
+    }
+    setInterval(
+      () => triggerBackgroundScan(`interval-${AUTO_SCAN_INTERVAL_HOURS}h`),
+      AUTO_SCAN_INTERVAL_HOURS * 60 * 60 * 1000,
+    );
+  }
+  console.log('');
 });

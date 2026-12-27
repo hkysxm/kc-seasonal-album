@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Anchor,
   Calendar,
+  Cloud,
   HelpCircle,
   Image as ImageIcon,
   LayoutGrid,
   List,
+  Lock,
   Pause,
   Play,
   RefreshCw,
@@ -19,11 +21,19 @@ import {
 import { ShipCard } from './components/ShipCard';
 import { ShipDetailModal } from './components/ShipDetailModal';
 import type { ActiveAudioState } from './components/VoicePanel';
+import {
+  DEFAULT_GAME_SERVERS,
+  DEFAULT_SHIP_GROUP_FILTERS,
+  DEFAULT_STANDARD_VOICE_SLOTS,
+  resolveVoiceUrl,
+  type RuntimeMode,
+} from './lib/assetResolver';
 import type {
   CharacterData,
   GameServer,
   ScanProgress,
   ScanResult,
+  ShipFormData,
   ShipGroupFilter,
   StandardVoiceSlot,
 } from './types';
@@ -32,10 +42,18 @@ type ContentFilter = 'all' | 'cg' | 'voice' | 'both';
 type SortMode = 'latest' | 'sortno' | 'voices';
 
 export default function App() {
-  const [servers, setServers] = useState<GameServer[]>([]);
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>(
+    import.meta.env.VITE_STATIC_MODE === 'true' ? 'static' : 'server',
+  );
+  const [scanProtected, setScanProtected] = useState(false);
+  const [servers, setServers] = useState<GameServer[]>(DEFAULT_GAME_SERVERS);
   const [serverId, setServerId] = useState('w01y');
-  const [shipGroupFilters, setShipGroupFilters] = useState<ShipGroupFilter[]>([]);
-  const [standardSlots, setStandardSlots] = useState<StandardVoiceSlot[]>([]);
+  const [shipGroupFilters, setShipGroupFilters] = useState<ShipGroupFilter[]>(
+    DEFAULT_SHIP_GROUP_FILTERS,
+  );
+  const [standardSlots, setStandardSlots] = useState<StandardVoiceSlot[]>(
+    DEFAULT_STANDARD_VOICE_SLOTS,
+  );
 
   const [scanData, setScanData] = useState<ScanResult | null>(null);
   const [loadingInit, setLoadingInit] = useState(true);
@@ -59,39 +77,83 @@ export default function App() {
   const [audioState, setAudioState] = useState<ActiveAudioState | null>(null);
   const [audioLabel, setAudioLabel] = useState('');
 
-  // Load config & cached scan status on mount
+  const loadStaticSnapshot = useCallback(async (bustCache = false) => {
+    const url = bustCache ? `./data/scan-result.json?t=${Date.now()}` : './data/scan-result.json';
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data: ScanResult = await res.json();
+    setScanData(data);
+    const matchedServer = DEFAULT_GAME_SERVERS.find((s) => s.host === data.serverHost);
+    if (matchedServer) setServerId(matchedServer.id);
+    return data;
+  }, []);
+
+  // Auto-detect Server Mode vs Static Hosting Mode (GitHub Pages / Cloudflare Pages)
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      fetch('/api/config').then((r) => r.json()),
-      fetch('/api/scan/status').then((r) => r.json()),
-    ])
-      .then(([cfg, status]) => {
-        if (cancelled) return;
-        setServers(cfg.servers || []);
-        setShipGroupFilters(cfg.shipGroupFilters || []);
-        setStandardSlots(cfg.standardVoiceSlots || []);
-        if (status.data) {
-          setScanData(status.data);
-          const matchedServer = (cfg.servers || []).find(
-            (s: GameServer) => s.host === status.data.serverHost,
+
+    async function init() {
+      const forceStatic = import.meta.env.VITE_STATIC_MODE === 'true';
+      if (!forceStatic) {
+        try {
+          const [cfgRes, statusRes] = await Promise.all([
+            fetch('/api/config'),
+            fetch('/api/scan/status'),
+          ]);
+          const cfgCt = cfgRes.headers.get('content-type') || '';
+          const statusCt = statusRes.headers.get('content-type') || '';
+          if (
+            cfgRes.ok &&
+            statusRes.ok &&
+            cfgCt.includes('application/json') &&
+            statusCt.includes('application/json')
+          ) {
+            const [cfg, status] = await Promise.all([cfgRes.json(), statusRes.json()]);
+            if (cancelled) return;
+            setRuntimeMode('server');
+            setServers(cfg.servers || DEFAULT_GAME_SERVERS);
+            setShipGroupFilters(cfg.shipGroupFilters || DEFAULT_SHIP_GROUP_FILTERS);
+            setStandardSlots(cfg.standardVoiceSlots || DEFAULT_STANDARD_VOICE_SLOTS);
+            setScanProtected(Boolean(cfg.scanProtected));
+            if (status.data) {
+              setScanData(status.data);
+              const matchedServer = (cfg.servers || DEFAULT_GAME_SERVERS).find(
+                (s: GameServer) => s.host === status.data.serverHost,
+              );
+              if (matchedServer) setServerId(matchedServer.id);
+            }
+            if (status.scanning) {
+              startScan(false, false);
+            }
+            return;
+          }
+        } catch {
+          // Fall through to static snapshot mode
+        }
+      }
+
+      // Static mode (GitHub Pages / Cloudflare Workers Static Assets / Cloudflare Pages)
+      if (cancelled) return;
+      setRuntimeMode('static');
+      try {
+        await loadStaticSnapshot(false);
+      } catch (err) {
+        if (!cancelled) {
+          setScanError(
+            `未检测到后端服务，且加载静态快照 ./data/scan-result.json 失败 (${err instanceof Error ? err.message : String(err)})。请先运行 npm run build:static 生成静态数据。`,
           );
-          if (matchedServer) setServerId(matchedServer.id);
         }
-        if (status.scanning) {
-          startScan(false, false);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) setScanError(`无法连接本地服务：${err.message}`);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingInit(false);
-      });
+      }
+    }
+
+    init().finally(() => {
+      if (!cancelled) setLoadingInit(false);
+    });
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadStaticSnapshot]);
 
   // Setup shared HTMLAudioElement listeners
   useEffect(() => {
@@ -137,10 +199,10 @@ export default function App() {
   }, []);
 
   const handleTogglePlay = useCallback(
-    (apiId: number, voiceId: number, label: string) => {
+    (form: ShipFormData, voiceId: number, label: string) => {
       const audio = audioRef.current;
       if (!audio) return;
-      const key = `${apiId}:${voiceId}`;
+      const key = `${form.apiId}:${voiceId}`;
       if (audioState?.key === key) {
         if (audio.paused) {
           audio.play().catch(() => {});
@@ -149,7 +211,7 @@ export default function App() {
         }
         return;
       }
-      const url = `/api/asset/voice/${apiId}/${voiceId}?server=${encodeURIComponent(serverId)}`;
+      const url = resolveVoiceUrl(runtimeMode, form, voiceId, serverId);
       audio.src = url;
       setAudioLabel(label);
       setAudioState({
@@ -164,11 +226,29 @@ export default function App() {
         setAudioState((prev) => (prev ? { ...prev, isPlaying: false } : null));
       });
     },
-    [audioState?.key, serverId],
+    [audioState?.key, runtimeMode, serverId],
   );
 
   const startScan = useCallback(
     (forceMetadata = false, useCurrentServer = true) => {
+      if (runtimeMode === 'static') {
+        setScanning(true);
+        setScanError(null);
+        loadStaticSnapshot(true)
+          .catch((e) => setScanError(`刷新静态快照失败：${e instanceof Error ? e.message : String(e)}`))
+          .finally(() => setScanning(false));
+        return;
+      }
+
+      let token = '';
+      if (scanProtected) {
+        const saved = sessionStorage.getItem('kcsa_scan_token') || '';
+        const input = window.prompt('此服务器已开启扫描保护，请输入管理口令 (SCAN_SECRET)：', saved);
+        if (!input) return;
+        token = input.trim();
+        sessionStorage.setItem('kcsa_scan_token', token);
+      }
+
       setScanning(true);
       setScanError(null);
       setProgress({
@@ -181,6 +261,7 @@ export default function App() {
       const params = new URLSearchParams();
       if (useCurrentServer) params.set('server', serverId);
       if (forceMetadata) params.set('force', '1');
+      if (token) params.set('token', token);
       const es = new EventSource(`/api/scan/stream?${params.toString()}`);
 
       es.addEventListener('progress', (e) => {
@@ -215,11 +296,14 @@ export default function App() {
       });
 
       es.onerror = () => {
+        if (scanProtected) {
+          setScanError('连接扫描流失败，请检查管理口令 (SCAN_SECRET) 是否正确');
+        }
         setScanning(false);
         es.close();
       };
     },
-    [serverId],
+    [loadStaticSnapshot, runtimeMode, scanProtected, serverId],
   );
 
   // Filtered & sorted character list
@@ -345,6 +429,15 @@ export default function App() {
                   <ShieldCheck className="h-3 w-3" />
                   自动剔除下线立绘
                 </span>
+                {runtimeMode === 'static' && (
+                  <span
+                    className="hidden rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300 ring-1 ring-sky-500/30 md:inline-flex items-center gap-1"
+                    title="静态托管模式：立绘与语音直连游戏服务器，数据由定时任务预构建"
+                  >
+                    <Cloud className="h-3 w-3" />
+                    静态托管模式
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-400">
                 独立舰队Collection 期间限定立绘 & 语音实时监测相簿
@@ -389,9 +482,21 @@ export default function App() {
               onClick={() => startScan(true, true)}
               disabled={scanning}
               className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 shadow-lg shadow-sky-500/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+              title={
+                runtimeMode === 'static'
+                  ? '重新拉取最新发布的静态快照（如需全舰扫描请触发 GitHub Actions 或在自建服务器运行）'
+                  : '重新向舰C游戏服务器执行全舰队实时扫描'
+              }
             >
+              {scanProtected && runtimeMode === 'server' && <Lock className="h-3 w-3" />}
               <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
-              {scanning ? '扫描实装中...' : '同步最新实装'}
+              {scanning
+                ? runtimeMode === 'static'
+                  ? '刷新快照中...'
+                  : '扫描实装中...'
+                : runtimeMode === 'static'
+                  ? '刷新快照'
+                  : '同步最新实装'}
             </button>
           </div>
         </div>
@@ -675,6 +780,7 @@ export default function App() {
                     key={c.rootId}
                     character={c}
                     serverId={serverId}
+                    runtimeMode={runtimeMode}
                     latestWaveDate={scanData.stats.latestWaveDate}
                     viewLayout="grid"
                     audioState={audioState}
@@ -690,6 +796,7 @@ export default function App() {
                     key={c.rootId}
                     character={c}
                     serverId={serverId}
+                    runtimeMode={runtimeMode}
                     latestWaveDate={scanData.stats.latestWaveDate}
                     viewLayout="compact"
                     audioState={audioState}
@@ -757,6 +864,7 @@ export default function App() {
         <ShipDetailModal
           character={selectedCharacter}
           serverId={serverId}
+          runtimeMode={runtimeMode}
           standardSlots={standardSlots}
           audioState={audioState}
           onTogglePlay={handleTogglePlay}

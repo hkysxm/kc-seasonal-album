@@ -22,11 +22,29 @@ const WIKI_TTL = 24 * 60 * 60 * 1000; // 24h
 async function fetchStart2(force = false) {
   if (!force) {
     const cached = await readJsonCache(START2_CACHE, START2_TTL);
-    if (cached) return cached;
+    if (cached?.api_mst_ship) return cached;
   }
-  const data = await fetchJson('https://api.kcwiki.moe/start2', { timeoutMs: 25000 });
-  await writeJsonCache(START2_CACHE, data);
-  return data;
+  // Primary: Tibowl/api_start2 (updated within ~15 min of every KanColle maintenance!)
+  // Fallback: api.kcwiki.moe/start2 (in case GitHub is unreachable)
+  const sources = [
+    'https://raw.githubusercontent.com/Tibowl/api_start2/master/start2.json',
+    'https://api.kcwiki.moe/start2',
+  ];
+  let lastErr;
+  for (const url of sources) {
+    try {
+      const raw = await fetchJson(url, { timeoutMs: 25000 });
+      const data = raw?.api_data?.api_mst_ship ? raw.api_data : raw;
+      if (data?.api_mst_ship?.length > 100) {
+        await writeJsonCache(START2_CACHE, data);
+        return data;
+      }
+    } catch (err) {
+      lastErr = err;
+      console.warn(`start2 fetch failed from ${url}:`, err.message);
+    }
+  }
+  throw lastErr || new Error('Failed to fetch start2 master data');
 }
 
 async function fetchKcdata(force = false) {
@@ -282,6 +300,36 @@ function buildCharacterGroups(playerShips, kcMap, enMap, graphMap, ykskFull) {
       .sort((a, b) => (byId.get(a).api_sortno || 99999) - (byId.get(b).api_sortno || 99999));
     orderedIds.push(...remaining);
 
+    // Derive Chinese base name from root ship so brand-new remodels missing from kcdata
+    // (e.g. 時津風改二 / 五月雨改補 / 嵐改襲 / 萩風改偵 / 伊58改哨) still get clean Chinese names!
+    const rootShip = byId.get(rootId);
+    const rootKc = kcMap.get(rootId);
+    const rootJpName = rootShip?.api_name || '';
+    const rootZhName = rootKc?.chinese_name || rootJpName;
+
+    function deriveZhName(ship, kc) {
+      if (kc?.chinese_name) return kc.chinese_name;
+      const jp = ship.api_name || '';
+      if (rootJpName && jp.startsWith(rootJpName)) {
+        const suffix = jp
+          .slice(rootJpName.length)
+          .replace(/補/g, '补')
+          .replace(/襲/g, '袭')
+          .replace(/偵/g, '侦')
+          .replace(/護/g, '护');
+        return rootZhName + suffix;
+      }
+      return jp;
+    }
+
+    function deriveWikiId(ship, kc) {
+      if (kc?.wiki_id) return kc.wiki_id;
+      if (ship.api_sortno && ship.api_sortno > 0 && ship.api_sortno < 1000) {
+        return String(ship.api_sortno).padStart(3, '0');
+      }
+      return '';
+    }
+
     // Collect all unique normal base CGs across the entire remodel chain
     const chainBaseCgMap = new Map();
     const forms = orderedIds.map((id) => {
@@ -302,9 +350,9 @@ function buildCharacterGroups(playerShips, kcMap, enMap, graphMap, ykskFull) {
         sortNo: ship.api_sortno,
         jpName: ship.api_name,
         yomi: ship.api_yomi || '',
-        zhName: kc?.chinese_name || ship.api_name,
+        zhName: deriveZhName(ship, kc),
         enName: en?.fullName || ship.api_name,
-        wikiId: kc?.wiki_id || '',
+        wikiId: deriveWikiId(ship, kc),
         stype: ship.api_stype,
         stypeName: stypeInfo.name,
         stypeShort: stypeInfo.short,

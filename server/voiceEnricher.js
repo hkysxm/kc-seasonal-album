@@ -4,6 +4,11 @@ import {
   readJsonCache,
   writeJsonCache,
 } from './cache.js';
+import {
+  fetchJpWikiSeasonalVoices,
+  flushJpWikiCache,
+  pickJpWikiQuoteForDate,
+} from './jpWiki.js';
 
 const SEASONAL_ARCHIVE_CACHE = 'kcwiki-seasonal-archive-v1.json';
 const SEASONAL_INDEX_CACHE = 'kcwiki-seasonal-index-v1.json';
@@ -212,9 +217,20 @@ export async function enrichCharacterVoices(group, activeVoicesByForm) {
 
   const enrichedByForm = {};
 
+  // Pre-fetch 日Wiki (wikiwiki.jp/kancolle/) ONLY if this character has brand-new / unmatched
+  // seasonal voices from the latest wave (respecting wikiwiki.jp rate limits!).
+  let jpWikiRecord = null;
+  async function ensureJpWiki() {
+    if (jpWikiRecord !== null) return jpWikiRecord;
+    jpWikiRecord = await fetchJpWikiSeasonalVoices(group.jpName);
+    return jpWikiRecord;
+  }
+
   for (const [apiIdStr, voices] of Object.entries(activeVoicesByForm)) {
     const apiId = Number(apiIdStr);
-    enrichedByForm[apiId] = voices.map((v) => {
+    const outList = [];
+    for (let idx = 0; idx < voices.length; idx++) {
+      const v = voices[idx];
       // Search archives for an MP3 whose byte size matches v.liveSize!
       // Pass 1: exact slot prefix match (e.g. "068-Sec1...") within ±256 bytes, excluding base normal file
       // Pass 2: any seasonal file of this character within ±256 bytes (handles slot relocation across years)
@@ -248,7 +264,6 @@ export async function enrichCharacterVoices(group, activeVoicesByForm) {
         const { entry, wikiId } = best;
         const seasons = entry.seasons || [];
         const stemTag = parseSeasonFromStem(entry.stem, wikiId, v.slotKey);
-        // Prefer the season entry that matches the stem's keyword (e.g. Nenmatsu -> 年末 instead of 新年)
         let preferredSeason = '';
         if (seasons.length > 0) {
           const stemKeyWord = stemTag.replace(/^\d{4}年/, '');
@@ -257,54 +272,85 @@ export async function enrichCharacterVoices(group, activeVoicesByForm) {
             (stemTag.includes('年末') ? stemTag : seasons[0]);
         }
         const seasonLabel = preferredSeason || stemTag || '期间限定';
-        return {
+        let ja = entry.ja || '';
+        const zh = entry.zh || '';
+        let subtitleSource = 'kcwiki-seasonal';
+
+        // If KCWiki archived the MP3 file but hasn't transcribed the Japanese quote yet,
+        // supplement from 日Wiki (wikiwiki.jp/kancolle/)!
+        if (!ja && !zh) {
+          const jpw = await ensureJpWiki();
+          const picked = pickJpWikiQuoteForDate(jpw?.entries, v.lastModifiedDate, idx);
+          if (picked?.ja) {
+            ja = picked.ja;
+            subtitleSource = 'jpwiki';
+          }
+        }
+
+        outList.push({
           ...v,
-          matched: true,
+          matched: Boolean(ja || zh),
           isBrandNew: false,
           seasonLabel,
           allSeasons: seasons,
           matchedFile: `${entry.stem}.mp3`,
-          ja: entry.ja || '',
-          zh: entry.zh || '',
-          subtitleSource: 'kcwiki-seasonal',
-        };
+          ja,
+          zh,
+          subtitleSource,
+        });
+        continue;
       }
 
       // No historical seasonal MP3 match => brand-new seasonal voice (or unarchived)!
-      // Only consult api.kcwiki.moe/subtitles if its version date >= voice Last-Modified date!
+      // 1) Check 日Wiki (wikiwiki.jp/kancolle/<艦名>/季節ボイス) — fastest community wiki after maintenance!
       const voiceDateCompact = v.lastModifiedDate ? v.lastModifiedDate.replace(/-/g, '') : '';
       let ja = '';
       let zh = '';
       let subtitleSource = 'none';
+      let seasonLabel = v.lastModifiedDate ? `${v.lastModifiedDate} 新实装` : '新实装限定';
 
+      const jpw = await ensureJpWiki();
+      const picked = pickJpWikiQuoteForDate(jpw?.entries, v.lastModifiedDate, idx);
+      if (picked?.ja) {
+        ja = picked.ja;
+        subtitleSource = 'jpwiki';
+        if (picked.season) {
+          seasonLabel = `${picked.season} (${v.lastModifiedDate || '新实装'})`;
+        }
+      }
+
+      // 2) Also check api.kcwiki.moe/subtitles if its version date >= voice Last-Modified date
       if (subVerDate && voiceDateCompact && subVerDate >= voiceDateCompact) {
         const rawZh = subtitles.zh?.[String(apiId)]?.[String(v.voiceId)] || '';
         const rawJp = subtitles.jp?.[String(apiId)]?.[String(v.voiceId)] || '';
         const cleanZh = rawZh.includes('本字幕暂时没有翻译') ? '' : rawZh;
         const cleanJp = rawJp.includes('本字幕暂时没有翻译') ? '' : rawJp;
-        if (cleanZh || cleanJp) {
+        if (cleanZh) zh = cleanZh;
+        if (!ja && cleanJp) {
           ja = cleanJp;
-          zh = cleanZh;
           subtitleSource = 'kcwiki-subtitles';
         }
       }
 
-      return {
+      outList.push({
         ...v,
         matched: Boolean(ja || zh),
         isBrandNew: true,
-        seasonLabel: v.lastModifiedDate ? `${v.lastModifiedDate} 新实装` : '新实装限定',
+        seasonLabel,
         allSeasons: [],
         matchedFile: null,
         ja,
         zh,
         subtitleSource,
-      };
-    });
+      });
+    }
+    enrichedByForm[apiId] = outList;
   }
 
   return enrichedByForm;
 }
+
+export { flushJpWikiCache };
 
 /**
  * Return standard voice subtitles for a given ship api_id (for "全部常驻语音" browser).

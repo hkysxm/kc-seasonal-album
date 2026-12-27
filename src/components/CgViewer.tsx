@@ -11,6 +11,11 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type { ShipFormData } from '../types';
+import {
+  resolveBaseCgUrl,
+  resolveCgUrl,
+  type RuntimeMode,
+} from '../lib/assetResolver';
 
 type ViewMode = 'live' | 'live_dmg' | 'compare' | 'compare_dmg' | 'base';
 type CanvasBg = 'naval' | 'checker' | 'light';
@@ -18,6 +23,7 @@ type CanvasBg = 'naval' | 'checker' | 'light';
 interface CgViewerProps {
   form: ShipFormData;
   serverId: string;
+  runtimeMode: RuntimeMode;
 }
 
 function formatBytes(bytes: number): string {
@@ -26,7 +32,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-export function CgViewer({ form, serverId }: CgViewerProps) {
+export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('live');
   const [canvasBg, setCanvasBg] = useState<CanvasBg>('naval');
   const [zoom, setZoom] = useState(1);
@@ -40,20 +46,21 @@ export function CgViewer({ form, serverId }: CgViewerProps) {
     setImgLoaded(false);
   }, [form.apiId]);
 
-  const sParam = serverId ? `?server=${encodeURIComponent(serverId)}` : '';
-  const liveFullUrl = `/api/asset/cg/${form.apiId}/full${sParam}`;
-  const liveDmgUrl = `/api/asset/cg/${form.apiId}/full_dmg${sParam}`;
-  const baseFullUrl = form.baseCgFile
-    ? `/api/asset/yksk/${encodeURIComponent(form.baseCgFile)}`
-    : '';
-  const baseDmgUrl = form.baseCgDmgFile
-    ? `/api/asset/yksk/${encodeURIComponent(form.baseCgDmgFile)}`
-    : '';
+  const liveFullUrl = resolveCgUrl(runtimeMode, form, 'full', serverId);
+  const liveDmgUrl = resolveCgUrl(runtimeMode, form, 'full_dmg', serverId);
+  const baseFullUrl = resolveBaseCgUrl(runtimeMode, form.baseCgFile, form.baseCgUrl);
+  const baseDmgUrl = resolveBaseCgUrl(runtimeMode, form.baseCgDmgFile, form.baseCgDmgUrl);
 
   const currentDownloadUrl =
     viewMode === 'live_dmg'
-      ? `/api/asset/cg/${form.apiId}/full_dmg?server=${encodeURIComponent(serverId)}&download=1&name=${encodeURIComponent(`${form.zhName}_限定中破.png`)}`
-      : `/api/asset/cg/${form.apiId}/full?server=${encodeURIComponent(serverId)}&download=1&name=${encodeURIComponent(`${form.zhName}_${form.hasSeasonalCg ? '限定立绘' : '立绘'}.png`)}`;
+      ? resolveCgUrl(runtimeMode, form, 'full_dmg', serverId, `${form.zhName}_限定中破.png`)
+      : resolveCgUrl(
+          runtimeMode,
+          form,
+          'full',
+          serverId,
+          `${form.zhName}_${form.hasSeasonalCg ? '限定立绘' : '立绘'}.png`,
+        );
 
   const bgClass =
     canvasBg === 'checker'
@@ -200,12 +207,14 @@ export function CgViewer({ form, serverId }: CgViewerProps) {
 
           <a
             href={currentDownloadUrl}
-            download
+            target={runtimeMode === 'static' ? '_blank' : undefined}
+            rel={runtimeMode === 'static' ? 'noreferrer' : undefined}
+            download={runtimeMode === 'server' ? true : undefined}
             className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1.5 text-xs font-medium text-sky-300 ring-1 ring-sky-500/30 transition hover:bg-sky-500/25"
-            title="下载当前游戏原图 PNG"
+            title={runtimeMode === 'static' ? '打开原图 PNG（可右键保存）' : '下载当前游戏原图 PNG'}
           >
             <Download className="h-3.5 w-3.5" />
-            下载
+            {runtimeMode === 'static' ? '原图' : '下载'}
           </a>
         </div>
       </div>
@@ -228,6 +237,7 @@ export function CgViewer({ form, serverId }: CgViewerProps) {
                 <img
                   src={compareLive}
                   alt={`${form.zhName} 限定立绘`}
+                  referrerPolicy="no-referrer"
                   className="max-h-[480px] max-w-full object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
                 />
               </div>
@@ -238,6 +248,7 @@ export function CgViewer({ form, serverId }: CgViewerProps) {
                 <img
                   src={compareBase}
                   alt={`${form.zhName} 常驻立绘`}
+                  referrerPolicy="no-referrer"
                   className="max-h-[480px] max-w-full object-contain opacity-95 drop-shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
                 />
               </div>
@@ -296,6 +307,7 @@ export function CgViewer({ form, serverId }: CgViewerProps) {
               key={singleSrc}
               src={singleSrc}
               alt={`${form.zhName} 立绘`}
+              referrerPolicy="no-referrer"
               onLoad={() => setImgLoaded(true)}
               onError={() => setImgLoaded(true)}
               style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}

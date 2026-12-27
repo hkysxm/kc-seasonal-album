@@ -66,6 +66,8 @@ export interface ShipFormData {
   stypeShort: string;
   stypeGroup: string;
   voiceFlag: number;
+  graphFilename?: string;
+  graphVersion?: string[];
   hasSeasonalCg: boolean;
   seasonalCg: SeasonalCgInfo | null;
   hasSeasonalVoice: boolean;

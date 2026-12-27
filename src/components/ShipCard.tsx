@@ -1,20 +1,23 @@
 import { Image as ImageIcon, Pause, Play, Sparkles, Volume2 } from 'lucide-react';
-import type { CharacterData } from '../types';
+import type { CharacterData, ShipFormData } from '../types';
+import { resolveCgUrl, type RuntimeMode } from '../lib/assetResolver';
 import type { ActiveAudioState } from './VoicePanel';
 
 interface ShipCardProps {
   character: CharacterData;
   serverId: string;
+  runtimeMode: RuntimeMode;
   latestWaveDate: string;
   viewLayout: 'grid' | 'compact';
   audioState: ActiveAudioState | null;
-  onTogglePlay: (apiId: number, voiceId: number, label: string) => void;
+  onTogglePlay: (form: ShipFormData, voiceId: number, label: string) => void;
   onOpen: () => void;
 }
 
 export function ShipCard({
   character,
   serverId,
+  runtimeMode,
   latestWaveDate,
   viewLayout,
   audioState,
@@ -22,13 +25,17 @@ export function ShipCard({
   onOpen,
 }: ShipCardProps) {
   const isLatest = Boolean(latestWaveDate && character.latestDate === latestWaveDate);
-  const sParam = serverId ? `?server=${encodeURIComponent(serverId)}` : '';
-  const imgUrl = `/api/asset/cg/${character.previewFormApiId}/full${sParam}`;
-  const cardUrl = `/api/asset/cg/${character.previewFormApiId}/card${sParam}`;
+  const previewForm =
+    character.forms.find((f) => f.apiId === character.previewFormApiId) || character.forms[0];
+  const imgUrl = resolveCgUrl(runtimeMode, previewForm, 'full', serverId);
+  const cardUrl = resolveCgUrl(runtimeMode, previewForm, 'card', serverId);
 
   const firstVoice = character.primaryVoices[0];
+  const firstVoiceForm = firstVoice
+    ? character.forms.find((f) => f.apiId === firstVoice.formApiId) || previewForm
+    : previewForm;
   const firstVoiceKey = firstVoice
-    ? `${firstVoice.formApiId || character.previewFormApiId}:${firstVoice.voiceId}`
+    ? `${firstVoiceForm.apiId}:${firstVoice.voiceId}`
     : '';
   const isPlayingFirst = Boolean(
     firstVoice && audioState?.key === firstVoiceKey && audioState.isPlaying,
@@ -46,6 +53,7 @@ export function ShipCard({
               src={character.hasSeasonalCg ? imgUrl : cardUrl}
               alt={character.zhName}
               loading="lazy"
+              referrerPolicy="no-referrer"
               className="h-full w-full object-cover object-top"
             />
           </div>
@@ -90,7 +98,7 @@ export function ShipCard({
               onClick={(e) => {
                 e.stopPropagation();
                 onTogglePlay(
-                  firstVoice.formApiId || character.previewFormApiId,
+                  firstVoiceForm,
                   firstVoice.voiceId,
                   `${character.zhName} · ${firstVoice.slotLabel}`,
                 );
@@ -134,6 +142,7 @@ export function ShipCard({
           src={imgUrl}
           alt={character.zhName}
           loading="lazy"
+          referrerPolicy="no-referrer"
           className="relative z-[1] h-full w-full object-contain object-center p-2 transition duration-300 group-hover:scale-[1.04] drop-shadow-[0_8px_20px_rgba(0,0,0,0.65)]"
         />
 
@@ -172,7 +181,7 @@ export function ShipCard({
             onClick={(e) => {
               e.stopPropagation();
               onTogglePlay(
-                firstVoice.formApiId || character.previewFormApiId,
+                firstVoiceForm,
                 firstVoice.voiceId,
                 `${character.zhName} · ${firstVoice.slotLabel}`,
               );
