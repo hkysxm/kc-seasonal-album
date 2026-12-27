@@ -18,6 +18,7 @@ import { loadMetadata } from './metadata.js';
 import {
   enrichCharacterVoices,
   flushArchiveCache,
+  flushJpWikiCache,
 } from './voiceEnricher.js';
 
 const SCAN_RESULT_CACHE = 'last-scan-result-v1.json';
@@ -134,6 +135,25 @@ export async function runFullScan({
 
   await mapLimit(cgCandidates, 12, async (cand) => {
     try {
+      // Brand-new ship / remodel with no yksk base CG yet: compare full Last-Modified vs card Last-Modified!
+      if (!cand.group.chainBaseCgs || cand.group.chainBaseCgs.length === 0) {
+        let isSeasonalNew = false;
+        try {
+          const cardUrl = getShipImageUrl(serverHost, cand.form.apiId, cand.form.graph, 'card', false);
+          const cr = await fetchWithRetry(cardUrl, { method: 'HEAD', timeoutMs: 10000 }, 1);
+          const fullMs = cand.lastModified ? Date.parse(cand.lastModified) : 0;
+          const cardMs = cr.ok && cr.headers.get('last-modified') ? Date.parse(cr.headers.get('last-modified')) : 0;
+          isSeasonalNew = fullMs > 0 && cardMs > 0 && fullMs - cardMs > 48 * 3600 * 1000;
+        } catch {
+          isSeasonalNew = false;
+        }
+        if (!isSeasonalNew) {
+          rejectedAsNormal++;
+          cgPixelDone++;
+          return;
+        }
+      }
+
       const verify = await verifyLiveCgIsSeasonal(cand.liveUrl, cand.group.chainBaseCgs);
       if (verify.isSeasonal) {
         // Also check full_dmg HEAD so we know damaged CG exists & its size/LM
@@ -388,6 +408,8 @@ export async function runFullScan({
         stypeShort: f.stypeShort,
         stypeGroup: f.stypeGroup,
         voiceFlag: f.voiceFlag,
+        graphFilename: f.graph?.api_filename || '',
+        graphVersion: f.graph?.api_version || [],
         hasSeasonalCg: Boolean(seasonalCg),
         seasonalCg,
         hasSeasonalVoice: seasonalVoices.length > 0,
@@ -474,6 +496,7 @@ export async function runFullScan({
   });
 
   await flushArchiveCache();
+  await flushJpWikiCache();
 
   // Sort characters: latest update date desc, then CG+Voice first, then sortNo asc
   characters.sort((a, b) => {

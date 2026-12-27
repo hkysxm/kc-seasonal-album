@@ -7,16 +7,18 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import type { CharacterData, StandardVoiceSlot } from '../types';
+import type { CharacterData, ShipFormData, StandardVoiceSlot } from '../types';
+import type { RuntimeMode } from '../lib/assetResolver';
 import { CgViewer } from './CgViewer';
 import { type ActiveAudioState, VoicePanel } from './VoicePanel';
 
 interface ShipDetailModalProps {
   character: CharacterData;
   serverId: string;
+  runtimeMode: RuntimeMode;
   standardSlots: StandardVoiceSlot[];
   audioState: ActiveAudioState | null;
-  onTogglePlay: (apiId: number, voiceId: number, label: string) => void;
+  onTogglePlay: (form: ShipFormData, voiceId: number, label: string) => void;
   onClose: () => void;
   onPrev?: () => void;
   onNext?: () => void;
@@ -25,6 +27,7 @@ interface ShipDetailModalProps {
 export function ShipDetailModal({
   character,
   serverId,
+  runtimeMode,
   standardSlots,
   audioState,
   onTogglePlay,
@@ -51,6 +54,7 @@ export function ShipDetailModal({
   const currentForm =
     character.forms.find((f) => f.apiId === selectedFormId) || character.forms[0];
 
+  const jpWikiUrl = `https://wikiwiki.jp/kancolle/${encodeURIComponent(character.jpName)}`;
   const kcwikiUrl = `https://zh.kcwiki.cn/wiki/${encodeURIComponent(character.zhName)}`;
   const enWikiUrl = `https://en.kancollewiki.net/${encodeURIComponent(character.enName.replace(/ /g, '_'))}`;
 
@@ -96,19 +100,29 @@ export function ShipDetailModal({
 
           <div className="flex items-center gap-2">
             <a
+              href={jpWikiUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-200 hover:border-amber-400/60 hover:bg-amber-500/20 sm:inline-flex"
+              title="在日Wiki (wikiwiki.jp) 查看最新情报"
+            >
+              日Wiki
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <a
               href={kcwikiUrl}
               target="_blank"
               rel="noreferrer"
-              className="hidden items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/60 px-2.5 py-1.5 text-xs text-slate-300 hover:border-sky-500/50 hover:text-sky-200 sm:inline-flex"
+              className="hidden items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/60 px-2.5 py-1.5 text-xs text-slate-300 hover:border-sky-500/50 hover:text-sky-200 md:inline-flex"
             >
-              萌百/KCWiki
+              KCWiki
               <ExternalLink className="h-3 w-3" />
             </a>
             <a
               href={enWikiUrl}
               target="_blank"
               rel="noreferrer"
-              className="hidden items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/60 px-2.5 py-1.5 text-xs text-slate-300 hover:border-sky-500/50 hover:text-sky-200 md:inline-flex"
+              className="hidden items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/60 px-2.5 py-1.5 text-xs text-slate-300 hover:border-sky-500/50 hover:text-sky-200 lg:inline-flex"
             >
               EN Wiki
               <ExternalLink className="h-3 w-3" />
@@ -180,13 +194,14 @@ export function ShipDetailModal({
         {/* Main 2-column Body */}
         <div className="grid flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
           <div className="border-b border-slate-800/80 lg:col-span-7 lg:overflow-hidden lg:border-r lg:border-b-0">
-            <CgViewer form={currentForm} serverId={serverId} />
+            <CgViewer form={currentForm} serverId={serverId} runtimeMode={runtimeMode} />
           </div>
           <div className="lg:col-span-5 lg:overflow-hidden">
             <VoicePanel
               character={character}
               form={currentForm}
               serverId={serverId}
+              runtimeMode={runtimeMode}
               standardSlots={standardSlots}
               audioState={audioState}
               onTogglePlay={onTogglePlay}

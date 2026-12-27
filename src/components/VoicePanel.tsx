@@ -3,9 +3,11 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Music,
   Pause,
   Play,
+  RefreshCw,
   Sparkles,
   Volume2,
 } from 'lucide-react';
@@ -14,6 +16,11 @@ import type {
   ShipFormData,
   StandardVoiceSlot,
 } from '../types';
+import {
+  fetchStandardSubtitles,
+  resolveVoiceUrl,
+  type RuntimeMode,
+} from '../lib/assetResolver';
 
 export interface ActiveAudioState {
   key: string; // `${apiId}:${voiceId}`
@@ -27,9 +34,10 @@ interface VoicePanelProps {
   character: CharacterData;
   form: ShipFormData;
   serverId: string;
+  runtimeMode: RuntimeMode;
   standardSlots: StandardVoiceSlot[];
   audioState: ActiveAudioState | null;
-  onTogglePlay: (apiId: number, voiceId: number, label: string) => void;
+  onTogglePlay: (form: ShipFormData, voiceId: number, label: string) => void;
   onSelectForm: (apiId: number) => void;
 }
 
@@ -44,6 +52,7 @@ export function VoicePanel({
   character,
   form,
   serverId,
+  runtimeMode,
   standardSlots,
   audioState,
   onTogglePlay,
@@ -53,20 +62,40 @@ export function VoicePanel({
   const [stdSubs, setStdSubs] = useState<{ zh: Record<string, string>; jp: Record<string, string> } | null>(null);
   const [loadingSubs, setLoadingSubs] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [jpWikiEntries, setJpWikiEntries] = useState<Array<{ season: string; ja: string; note: string }> | null>(null);
+  const [loadingJpWiki, setLoadingJpWiki] = useState(false);
+
+  const jpWikiVoiceUrl = `https://wikiwiki.jp/kancolle/${encodeURIComponent(`${character.jpName}/季節ボイス`)}`;
+
+  const handleFetchJpWiki = async () => {
+    if (runtimeMode !== 'server') {
+      window.open(jpWikiVoiceUrl, '_blank', 'noreferrer');
+      return;
+    }
+    setLoadingJpWiki(true);
+    try {
+      const r = await fetch(
+        `/api/jpwiki/seasonal?jpName=${encodeURIComponent(character.jpName)}&force=1`,
+      );
+      if (r.ok) {
+        const d = await r.json();
+        setJpWikiEntries(d.entries || []);
+      }
+    } finally {
+      setLoadingJpWiki(false);
+    }
+  };
 
   useEffect(() => {
     setStdSubs(null);
-    if (!form.hasSeasonalVoice && tab === 'seasonal') {
-      // Keep on seasonal tab so user sees notice & quick jump to forms that have seasonal voice
-    }
+    setJpWikiEntries(null);
   }, [form.apiId]);
 
   useEffect(() => {
     if (tab !== 'all' || stdSubs) return;
     let cancelled = false;
     setLoadingSubs(true);
-    fetch(`/api/ship/${form.apiId}/standard-voices`)
-      .then((r) => r.json())
+    fetchStandardSubtitles(runtimeMode, form.apiId)
       .then((d) => {
         if (!cancelled) setStdSubs({ zh: d.zh || {}, jp: d.jp || {} });
       })
@@ -79,7 +108,7 @@ export function VoicePanel({
     return () => {
       cancelled = true;
     };
-  }, [tab, form.apiId, stdSubs]);
+  }, [tab, form.apiId, stdSubs, runtimeMode]);
 
   const seasonalVoiceById = new Map(form.seasonalVoices.map((v) => [v.voiceId, v]));
   const otherVoiceForms = character.forms.filter(
@@ -125,7 +154,16 @@ export function VoicePanel({
           </button>
         </div>
 
-        <span className="text-[11px] text-slate-500">直连游戏原声 MP3</span>
+        <a
+          href={jpWikiVoiceUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-[11px] text-amber-300/80 hover:text-amber-200"
+          title="在日Wiki查看该舰娘全部季节限定语音记录"
+        >
+          日Wiki 季節ボイス
+          <ExternalLink className="h-3 w-3" />
+        </a>
       </div>
 
       {/* Content */}
@@ -136,7 +174,13 @@ export function VoicePanel({
               const key = `${form.apiId}:${v.voiceId}`;
               const isThis = audioState?.key === key;
               const isPlaying = Boolean(isThis && audioState?.isPlaying);
-              const dlUrl = `/api/asset/voice/${form.apiId}/${v.voiceId}?server=${encodeURIComponent(serverId)}&download=1&name=${encodeURIComponent(`${form.zhName}_${v.slotLabel}_限定语音.mp3`)}`;
+              const dlUrl = resolveVoiceUrl(
+                runtimeMode,
+                form,
+                v.voiceId,
+                serverId,
+                `${form.zhName}_${v.slotLabel}_限定语音.mp3`,
+              );
 
               return (
                 <div
@@ -152,7 +196,7 @@ export function VoicePanel({
                     <div className="flex items-center gap-2.5">
                       <button
                         onClick={() =>
-                          onTogglePlay(form.apiId, v.voiceId, `${form.zhName} · ${v.slotLabel}`)
+                          onTogglePlay(form, v.voiceId, `${form.zhName} · ${v.slotLabel}`)
                         }
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                           isPlaying
@@ -215,7 +259,9 @@ export function VoicePanel({
                       )}
                       <a
                         href={dlUrl}
-                        download
+                        target={runtimeMode === 'static' ? '_blank' : undefined}
+                        rel={runtimeMode === 'static' ? 'noreferrer' : undefined}
+                        download={runtimeMode === 'server' ? true : undefined}
                         className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-sky-300"
                         title="下载 MP3"
                       >
@@ -239,7 +285,14 @@ export function VoicePanel({
                     {v.ja || v.zh ? (
                       <>
                         {v.ja && (
-                          <p className="text-slate-200">{v.ja}</p>
+                          <p className="text-slate-200">
+                            {v.ja}
+                            {v.subtitleSource === 'jpwiki' && (
+                              <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                                日Wiki
+                              </span>
+                            )}
+                          </p>
                         )}
                         {v.zh && (
                           <p className="text-sky-200/90">{v.zh}</p>
@@ -251,9 +304,19 @@ export function VoicePanel({
                         )}
                       </>
                     ) : (
-                      <p className="text-slate-400 italic">
-                        该限定语音为最新实装或 Wiki 暂未收录台词文本，点击左侧播放按钮可直接试听游戏实时原声。
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-slate-400 italic">
+                          最新实装限定语音，暂未匹配到台词文本，点击左侧可直接试听游戏实时原声。
+                        </p>
+                        <button
+                          onClick={handleFetchJpWiki}
+                          disabled={loadingJpWiki}
+                          className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-300 ring-1 ring-amber-400/30 hover:bg-amber-500/25 disabled:opacity-60"
+                        >
+                          <RefreshCw className={`h-3 w-3 ${loadingJpWiki ? 'animate-spin' : ''}`} />
+                          {runtimeMode === 'server' ? '从日Wiki拉取最新台词' : '去日Wiki查看台词'}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -317,7 +380,7 @@ export function VoicePanel({
                       <div className="flex items-center gap-2.5">
                         <button
                           onClick={() =>
-                            onTogglePlay(form.apiId, slot.id, `${form.zhName} · ${slot.label}`)
+                            onTogglePlay(form, slot.id, `${form.zhName} · ${slot.label}`)
                           }
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${
                             isPlaying
@@ -339,8 +402,16 @@ export function VoicePanel({
                         )}
                       </div>
                       <a
-                        href={`/api/asset/voice/${form.apiId}/${slot.id}?server=${encodeURIComponent(serverId)}&download=1&name=${encodeURIComponent(`${form.zhName}_${slot.label}.mp3`)}`}
-                        download
+                        href={resolveVoiceUrl(
+                          runtimeMode,
+                          form,
+                          slot.id,
+                          serverId,
+                          `${form.zhName}_${slot.label}.mp3`,
+                        )}
+                        target={runtimeMode === 'static' ? '_blank' : undefined}
+                        rel={runtimeMode === 'static' ? 'noreferrer' : undefined}
+                        download={runtimeMode === 'server' ? true : undefined}
                         className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-sky-300"
                         title="下载 MP3"
                       >
@@ -356,6 +427,38 @@ export function VoicePanel({
                   </div>
                 );
               })}
+          </div>
+        )}
+
+        {tab === 'seasonal' && jpWikiEntries && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-950/15 p-3">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-semibold text-amber-300">
+                日Wiki (wikiwiki.jp) 最新季节台词参考 ({jpWikiEntries.length} 条)
+              </span>
+              <a
+                href={jpWikiVoiceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-amber-300/80 hover:underline"
+              >
+                打开原页
+              </a>
+            </div>
+            {jpWikiEntries.length === 0 ? (
+              <p className="text-xs text-slate-400">日Wiki 暂未收录该舰娘的季节台词条目。</p>
+            ) : (
+              <div className="max-h-52 space-y-2 overflow-y-auto pr-1 text-xs">
+                {jpWikiEntries.slice(-8).reverse().map((e, i) => (
+                  <div key={i} className="rounded-lg bg-slate-950/60 px-2.5 py-2">
+                    <span className="mr-1.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                      {e.season}
+                    </span>
+                    <span className="text-slate-200">{e.ja}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

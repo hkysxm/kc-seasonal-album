@@ -1,0 +1,16 @@
+services:
+  kc-seasonal-album:
+    build: .
+    container_name: kc-seasonal-album
+    restart: unless-stopped
+    ports:
+      - "3842:3842"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=3842
+      # 每 12 小时自动后台同步一次（设为 0 则禁用自动定时扫描）
+      - AUTO_SCAN_INTERVAL_HOURS=12
+      # 若公网部署，建议取消注释设置管理口令，避免陌生访客反复触发全舰扫描
+      # - SCAN_SECRET=your-secret-token
+    volumes:
+      - ./data:/app/data
