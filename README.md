@@ -27,16 +27,12 @@
 
 ## 安装方法
 
-### 方式一：在 poi 界面拖入 `.tgz` 安装包（推荐，免 npm 账号）
-1. 在本分支运行 `npm run pack` 生成 `poi-plugin-seasonal-album-1.0.0.tgz`（约 35 KB，仅含 `package.json`、`index.js`、`README.md`，零冗余依赖）。
-2. 打开 `poi` → 设置 → **扩展程序** → **高级设置** → 将 `.tgz` 文件直接拖入**「从文件安装插件」**区域（或点击选择文件），等待安装完成后重启/启用即可。
+### 方式一：Windows 一键脚本安装（推荐，免 npm 账号）
+直接双击本目录下的 `安装到poi.bat`，脚本会将 `package.json`、`index.js`、`README.md`（约 138 KB，无需 `node_modules`）复制到 `%APPDATA%\poi\plugins-extra\node_modules\poi-plugin-seasonal-album`（`plugins-extra` 为 `poi` 本地扩展专用目录，点「自动修复」不会被清空），重启 `poi` 即可使用。
 
-### 方式二：Windows 一键脚本安装
-直接双击本目录下的 `安装到poi.bat`，脚本会将 `package.json`、`index.js`、`README.md`（无需 `node_modules`）复制到 `%APPDATA%\poi\plugins\node_modules\poi-plugin-seasonal-album`，重启 `poi` 即可使用。
-
-### 方式三：手动复制安装
-1. 将本分支的 `package.json`、`index.js`、`README.md` 复制到 `%APPDATA%\poi\plugins\node_modules\poi-plugin-seasonal-album\`（macOS/Linux 为 `~/.config/poi/plugins/node_modules/poi-plugin-seasonal-album/`）。
-2. 重启 `poi`，在顶部/侧边插件菜单点击 **海色限定图鉴** 打开窗口。
+### 方式二：手动解压 / 复制安装
+1. 运行 `npm run pack` 生成 `poi-plugin-seasonal-album-1.0.0.tgz`（或直接取本分支的 `package.json`、`index.js`、`README.md`）；
+2. 放入 `%APPDATA%\poi\plugins-extra\node_modules\poi-plugin-seasonal-album\`（macOS/Linux 为 `~/.config/poi/plugins-extra/node_modules/poi-plugin-seasonal-album/`），重启 `poi` 即可在扩展程序与插件菜单中打开 **海色限定图鉴**。
 
 ### 后续迭代完成后发布到 npm（支持「直接从 npm 服务器安装」）
 `package.json` 已配置好 `files` 白名单、`author` 与 `poiPlugin` 元信息，后续需要发布到 npm 时只需：
