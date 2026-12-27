@@ -1,4 +1,5 @@
 export const GAME_SERVERS = [
+  { id: 'poi', name: '跟随 poi 当前服务器（自动）', host: '' },
   { id: 'w01y', name: '横须贺镇守府 (w01y)', host: 'https://w01y.kancolle-server.com' },
   { id: 'w02k', name: '吴镇守府 (w02k)', host: 'https://w02k.kancolle-server.com' },
   { id: 'w03s', name: '佐世保镇守府 (w03s)', host: 'https://w03s.kancolle-server.com' },
@@ -7,7 +8,7 @@ export const GAME_SERVERS = [
   { id: 'w06t', name: '特鲁克泊地 (w06t)', host: 'https://w06t.kancolle-server.com' },
 ];
 
-export const DEFAULT_SERVER_HOST = GAME_SERVERS[0].host;
+export const DEFAULT_FALLBACK_HOST = 'https://w01y.kancolle-server.com';
 
 const RESOURCE_KEYS = [
   6657, 5699, 3371, 8909, 7719, 6229, 5449, 8561, 2987, 5501,
@@ -33,50 +34,34 @@ const VC_KEYS = [
 
 export function createCipher(id, seed) {
   let e = 0;
-  for (let i = 0; i < seed.length; i++) {
-    e += seed.charCodeAt(i);
-  }
+  for (let i = 0; i < seed.length; i++) e += seed.charCodeAt(i);
   const a = seed.length || 1;
   return (((17 * (id + 7) * RESOURCE_KEYS[(e + id * a) % 100]) % 8973) + 1000).toString();
 }
 
-export function getShipImagePath(shipId, graph, type = 'full', damaged = false) {
+export function getShipImagePathParts(shipId, graphFilename, graphVersion, type = 'full', damaged = false) {
   const ntype = damaged ? `${type}_dmg` : type;
   const cipher = createCipher(shipId, `ship_${ntype}`);
   const padId = String(shipId).padStart(4, '0');
-  const suffix = type === 'full' && graph?.api_filename ? `_${graph.api_filename}` : '';
-  const ver = graph?.api_version?.[0];
-  const vq = ver && ver !== '1' ? `?version=${ver}` : '';
-  return `/kcs2/resources/ship/${ntype}/${padId}_${cipher}${suffix}.png${vq}`;
+  const suffix = type === 'full' && graphFilename ? `_${graphFilename}` : '';
+  const relPath = `/kcs2/resources/ship/${ntype}/${padId}_${cipher}${suffix}.png`;
+  const ver = graphVersion?.[0];
+  const versionQuery = ver && ver !== '1' ? `?version=${ver}` : '';
+  return { relPath, versionQuery };
 }
 
-export function getShipImageUrl(serverHost, shipId, graph, type = 'full', damaged = false) {
-  return `${serverHost}${getShipImagePath(shipId, graph, type, damaged)}`;
-}
-
-export function computeVoiceFilename(shipId, voiceId) {
-  if (voiceId >= 1 && voiceId <= 53) {
-    const diff = VC_KEYS[voiceId] - VC_KEYS[voiceId - 1];
-    return (((shipId + 7) * 17 * diff) % 99173) + 100000;
-  }
-  return voiceId;
-}
-
-export function getVoicePath(shipId, graph, voiceId) {
-  const fn = computeVoiceFilename(shipId, voiceId);
+export function getVoicePathParts(shipId, graphFilename, graphVersion, voiceId) {
+  const fn =
+    voiceId >= 1 && voiceId <= 53
+      ? (((shipId + 7) * 17 * (VC_KEYS[voiceId] - VC_KEYS[voiceId - 1])) % 99173) + 100000
+      : voiceId;
+  const relPath = `/kcs/sound/kc${graphFilename}/${fn}.mp3`;
   const vIdx = voiceId === 2 || voiceId === 3 ? 2 : 1;
-  const ver = graph?.api_version?.[vIdx];
-  const vq = ver && ver !== '1' ? `?version=${ver}` : '';
-  return `/kcs/sound/kc${graph.api_filename}/${fn}.mp3${vq}`;
+  const ver = graphVersion?.[vIdx];
+  const versionQuery = ver && ver !== '1' ? `?version=${ver}` : '';
+  return { relPath, versionQuery };
 }
 
-export function getVoiceUrl(serverHost, shipId, graph, voiceId) {
-  return `${serverHost}${getVoicePath(shipId, graph, voiceId)}`;
-}
-
-/**
- * Voice slots that KanColle actually uses for limited-time seasonal voice lines.
- */
 export const SEASONAL_VOICE_SLOTS = [
   { id: 2, key: 'Sec1', label: '秘书舰1', short: '母港1', primary: true },
   { id: 3, key: 'Sec2', label: '秘书舰2', short: '母港2', primary: true },
@@ -86,9 +71,6 @@ export const SEASONAL_VOICE_SLOTS = [
   { id: 28, key: 'SecWed', label: '婚后母港', short: '婚后' },
 ];
 
-/**
- * Common standard voice slots shown in the detail modal's "More Voices" tab.
- */
 export const STANDARD_VOICE_SLOTS = [
   { id: 1, key: 'Intro', label: '入手 / 介绍' },
   { id: 2, key: 'Sec1', label: '秘书舰1' },

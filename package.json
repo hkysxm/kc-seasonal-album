@@ -1,31 +1,30 @@
 {
-  "name": "kc-seasonal-album",
+  "name": "poi-plugin-seasonal-album",
   "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "description": "海色期间限定图鉴 — 独立于 poi 浏览器的舰队Collection期间限定立绘与语音实时监测图鉴",
+  "description": "海色限定图鉴 — 精准监测当前实装中的期间限定立绘与限定语音（自动剔除下线立绘），与 poi 及海色相簿共享缓存与主数据。",
+  "main": "index.js",
   "scripts": {
-    "dev:server": "node server/index.js",
-    "dev:web": "vite",
-    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:web\"",
-    "build": "vite build",
-    "start": "node server/index.js"
+    "build": "node scripts/build.mjs",
+    "test:smoke": "node scripts/smoke-test.mjs"
   },
-  "dependencies": {
-    "express": "^5.1.0",
-    "lucide-react": "^0.511.0",
-    "pngjs": "^7.0.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+  "poiPlugin": {
+    "title": "海色限定图鉴",
+    "description": "实时检测当前正在实装的期间限定立绘与限定语音（自动排除已下线回归常驻），共用 poi/海色相簿缓存与字幕插件。",
+    "icon": "fa/calendar",
+    "priority": 52,
+    "apiVer": {}
+  },
+  "keywords": [
+    "kancolle",
+    "poi-plugin",
+    "seasonal",
+    "navy-album"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "react": ">=16.8.0"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.1.8",
-    "@types/react": "^19.1.2",
-    "@types/react-dom": "^19.1.2",
-    "@vitejs/plugin-react": "^4.5.0",
-    "concurrently": "^9.1.2",
-    "tailwindcss": "^4.1.8",
-    "typescript": "^5.8.3",
-    "vite": "^6.3.5"
+    "esbuild": "^0.25.0"
   }
 }
