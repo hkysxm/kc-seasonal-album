@@ -1,0 +1,31 @@
+{
+  "name": "kc-seasonal-album",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "海色期间限定图鉴 — 独立于 poi 浏览器的舰队Collection期间限定立绘与语音实时监测图鉴",
+  "scripts": {
+    "dev:server": "node server/index.js",
+    "dev:web": "vite",
+    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:web\"",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "lucide-react": "^0.511.0",
+    "pngjs": "^7.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.8",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.5.0",
+    "concurrently": "^9.1.2",
+    "tailwindcss": "^4.1.8",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}
