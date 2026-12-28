@@ -1,6 +1,7 @@
 import {
   fetchJson,
   mapLimit,
+  readBaselineJson,
   readJsonCache,
   writeJsonCache,
 } from './cache.js';
@@ -52,9 +53,14 @@ async function fetchKcdata(force = false) {
     const cached = await readJsonCache(KCDATA_CACHE, KCDATA_TTL);
     if (cached) return cached;
   }
-  const data = await fetchJson('https://kcwikizh.github.io/kcdata/ship/all.json', { timeoutMs: 25000 });
-  await writeJsonCache(KCDATA_CACHE, data);
-  return data;
+  try {
+    const data = await fetchJson('https://kcwikizh.github.io/kcdata/ship/all.json', { timeoutMs: 25000 });
+    await writeJsonCache(KCDATA_CACHE, data);
+    return data;
+  } catch (err) {
+    console.warn(`kcdata fetch failed (${err.message}), falling back to cached/empty data...`);
+    return (await readJsonCache(KCDATA_CACHE)) || [];
+  }
 }
 
 async function fetchYkskShipFull(force = false) {
@@ -62,21 +68,28 @@ async function fetchYkskShipFull(force = false) {
     const cached = await readJsonCache(YKSK_FULL_CACHE, WIKI_TTL);
     if (cached) return cached;
   }
-  const map = {};
-  let cont = '';
-  while (true) {
-    let url =
-      'https://yksk.kancollewiki.net/w/api.php?action=query&list=allimages&aiprefix=Ship_Full_&ailimit=500&aiprop=size|sha1|url&format=json';
-    if (cont) url += '&aicontinue=' + encodeURIComponent(cont);
-    const data = await fetchJson(url, { timeoutMs: 20000 });
-    for (const img of data.query?.allimages || []) {
-      map[img.name] = { size: img.size, sha1: img.sha1, url: img.url };
+  try {
+    const map = {};
+    let cont = '';
+    while (true) {
+      let url =
+        'https://yksk.kancollewiki.net/w/api.php?action=query&list=allimages&aiprefix=Ship_Full_&ailimit=500&aiprop=size|sha1|url&format=json';
+      if (cont) url += '&aicontinue=' + encodeURIComponent(cont);
+      const data = await fetchJson(url, { timeoutMs: 20000 });
+      for (const img of data.query?.allimages || []) {
+        map[img.name] = { size: img.size, sha1: img.sha1, url: img.url };
+      }
+      if (data.continue?.aicontinue) cont = data.continue.aicontinue;
+      else break;
     }
-    if (data.continue?.aicontinue) cont = data.continue.aicontinue;
-    else break;
+    await writeJsonCache(YKSK_FULL_CACHE, map);
+    return map;
+  } catch (err) {
+    console.warn(`yksk fetch failed (${err.message}), falling back to cached/baseline index...`);
+    const fallback = (await readJsonCache(YKSK_FULL_CACHE)) || (await readBaselineJson(YKSK_FULL_CACHE));
+    if (fallback) return fallback;
+    throw err;
   }
-  await writeJsonCache(YKSK_FULL_CACHE, map);
-  return map;
 }
 
 async function fetchEnShipModules(force = false) {
@@ -84,68 +97,82 @@ async function fetchEnShipModules(force = false) {
     const cached = await readJsonCache(EN_MODULES_CACHE, WIKI_TTL);
     if (cached) return cached;
   }
-  const modTitles = [];
-  let apcont = '';
-  while (true) {
-    let url =
-      'https://en.kancollewiki.net/w/api.php?action=query&list=allpages&apnamespace=828&apprefix=Data/Ship/&aplimit=500&format=json';
-    if (apcont) url += '&apcontinue=' + encodeURIComponent(apcont);
-    const data = await fetchJson(url, { timeoutMs: 20000 });
-    for (const p of data.query?.allpages || []) {
-      if (!p.title.includes('/doc') && !p.title.includes('(fog)')) {
-        modTitles.push(p.title);
+  try {
+    const modTitles = [];
+    let apcont = '';
+    while (true) {
+      let url =
+        'https://en.kancollewiki.net/w/api.php?action=query&list=allpages&apnamespace=828&apprefix=Data/Ship/&aplimit=500&format=json';
+      if (apcont) url += '&apcontinue=' + encodeURIComponent(apcont);
+      const data = await fetchJson(url, { timeoutMs: 20000 });
+      for (const p of data.query?.allpages || []) {
+        if (
+          !p.title.includes('/doc') &&
+          !p.title.includes('(fog)') &&
+          !p.title.includes('Mist:') &&
+          !p.title.includes('Abyssal')
+        ) {
+          modTitles.push(p.title);
+        }
       }
+      if (data.continue?.apcontinue) apcont = data.continue.apcontinue;
+      else break;
     }
-    if (data.continue?.apcontinue) apcont = data.continue.apcontinue;
-    else break;
-  }
 
-  const apiIdToEn = {};
-  const batches = [];
-  for (let i = 0; i < modTitles.length; i += 50) {
-    batches.push(modTitles.slice(i, i + 50));
-  }
+    const apiIdToEn = {};
+    const batches = [];
+    for (let i = 0; i < modTitles.length; i += 50) {
+      batches.push(modTitles.slice(i, i + 50));
+    }
 
-  await mapLimit(batches, 5, async (batch) => {
-    const url =
-      'https://en.kancollewiki.net/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&titles=' +
-      encodeURIComponent(batch.join('|'));
-    const data = await fetchJson(url, { timeoutMs: 25000 });
-    for (const page of Object.values(data.query?.pages || {})) {
-      const text = page.revisions?.[0]?.slots?.main?.['*'];
-      if (!text) continue;
-      const modShipName = page.title.replace(/^Module:Data\/Ship\//, '');
-      const blockRe =
-        /\["([^"]*)"\]\s*=\s*\{([\s\S]*?)(?=\n\s*\["[^"]*"\]\s*=\s*\{|\n\s*seasonals\s*=|\n\})/g;
-      let m;
-      while ((m = blockRe.exec(text)) !== null) {
-        const key = m[1];
-        if (key.includes('*')) continue;
-        const body = m[2];
-        const apiIdM = body.match(/_api_id\s*=\s*(\d+)/);
-        if (!apiIdM) continue;
-        const apiId = Number(apiIdM[1]);
-        const nameM = body.match(/_name\s*=\s*"([^"]+)"/);
-        const suffixM = body.match(/_suffix\s*=\s*"([^"]+)"/);
-        const cgRefM = body.match(/_cg_reference\s*=\s*"([^"]+)"/);
-        const cgDmgRefM = body.match(/_cg_damaged_reference\s*=\s*"([^"]+)"/);
-        const name = nameM ? nameM[1] : modShipName;
-        const suffix = suffixM ? suffixM[1] : key || '';
-        const fullName = suffix ? `${name} ${suffix}` : name;
-        apiIdToEn[apiId] = {
-          name,
-          suffix,
-          fullName,
-          modShipName,
-          cgRef: cgRefM ? cgRefM[1] : null,
-          cgDmgRef: cgDmgRefM ? cgDmgRefM[1] : null,
-        };
+    await mapLimit(batches, 5, async (batch) => {
+      const url =
+        'https://en.kancollewiki.net/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&titles=' +
+        encodeURIComponent(batch.join('|'));
+      const data = await fetchJson(url, { timeoutMs: 25000 });
+      for (const page of Object.values(data.query?.pages || {})) {
+        const text = page.revisions?.[0]?.slots?.main?.['*'];
+        if (!text) continue;
+        const modShipName = page.title.replace(/^Module:Data\/Ship\//, '');
+        if (modShipName.includes(':')) continue;
+        const blockRe =
+          /\["([^"]*)"\]\s*=\s*\{([\s\S]*?)(?=\n\s*\["[^"]*"\]\s*=\s*\{|\n\s*seasonals\s*=|\n\})/g;
+        let m;
+        while ((m = blockRe.exec(text)) !== null) {
+          const key = m[1];
+          if (key.includes('*') || /\b(Vita|Arcade|Mist|Fog)\b/i.test(key)) continue;
+          const body = m[2];
+          if (/_non_player\s*=\s*true/i.test(body)) continue;
+          const apiIdM = body.match(/_api_id\s*=\s*(\d+)/);
+          if (!apiIdM) continue;
+          const apiId = Number(apiIdM[1]);
+          const nameM = body.match(/_name\s*=\s*"([^"]+)"/);
+          const suffixM = body.match(/_suffix\s*=\s*"([^"]+)"/);
+          const cgRefM = body.match(/_cg_reference\s*=\s*"([^"]+)"/);
+          const cgDmgRefM = body.match(/_cg_damaged_reference\s*=\s*"([^"]+)"/);
+          const name = nameM ? nameM[1] : modShipName;
+          const suffix = suffixM ? suffixM[1] : key || '';
+          const fullName = suffix ? `${name} ${suffix}` : name;
+          apiIdToEn[apiId] = {
+            name,
+            suffix,
+            fullName,
+            modShipName,
+            cgRef: cgRefM ? cgRefM[1] : null,
+            cgDmgRef: cgDmgRefM ? cgDmgRefM[1] : null,
+          };
+        }
       }
-    }
-  });
+    });
 
-  await writeJsonCache(EN_MODULES_CACHE, apiIdToEn);
-  return apiIdToEn;
+    await writeJsonCache(EN_MODULES_CACHE, apiIdToEn);
+    return apiIdToEn;
+  } catch (err) {
+    console.warn(`en.kancollewiki fetch failed (${err.message}), falling back to cached/baseline index...`);
+    const fallback = (await readJsonCache(EN_MODULES_CACHE)) || (await readBaselineJson(EN_MODULES_CACHE));
+    if (fallback) return fallback;
+    throw err;
+  }
 }
 
 /**
@@ -153,7 +180,9 @@ async function fetchEnShipModules(force = false) {
  * Permanent base voices never change, so each wiki_id only needs to be queried once.
  */
 async function fetchZhBaseVoiceSizes(wikiIds, onProgress) {
-  const cached = (await readJsonCache(ZH_VOICE_CACHE)) || { fetched: {}, sizes: {} };
+  const cached =
+    (await readJsonCache(ZH_VOICE_CACHE)) ||
+    (await readBaselineJson(ZH_VOICE_CACHE)) || { fetched: {}, sizes: {} };
   const missing = [...new Set(wikiIds.filter((w) => w && !cached.fetched[w]))];
 
   if (missing.length > 0) {
@@ -169,6 +198,7 @@ async function fetchZhBaseVoiceSizes(wikiIds, onProgress) {
     }
 
     let done = 0;
+    const succeededWids = new Set();
     await mapLimit(batches, 8, async (batch) => {
       const url =
         'https://zh.kcwiki.cn/api.php?action=query&prop=imageinfo&iiprop=size&format=json&titles=' +
@@ -180,6 +210,10 @@ async function fetchZhBaseVoiceSizes(wikiIds, onProgress) {
             const key = p.title.replace(/^File:/, '').replace(/\.mp3$/i, '');
             cached.sizes[key] = p.imageinfo[0].size;
           }
+        }
+        for (const t of batch) {
+          const m = t.match(/^File:([^-]+)-/);
+          if (m) succeededWids.add(m[1]);
         }
       } catch (err) {
         console.warn('zh.kcwiki batch voice query warning:', err.message);
@@ -196,7 +230,9 @@ async function fetchZhBaseVoiceSizes(wikiIds, onProgress) {
     });
 
     for (const wid of missing) {
-      cached.fetched[wid] = Date.now();
+      if (succeededWids.has(wid)) {
+        cached.fetched[wid] = Date.now();
+      }
     }
     await writeJsonCache(ZH_VOICE_CACHE, cached);
   }
@@ -229,27 +265,50 @@ function buildCharacterGroups(playerShips, kcMap, enMap, graphMap, ykskFull) {
     }
   }
 
-  // Resolve a form's exact normal base CG (and damaged base CG) from yksk
+  // Resolve a form's exact normal base CG (and damaged base CG) from yksk.
+  // First walk the remodel chain looking for exact/alias form matches; only fall back
+  // to bare base ship name if no predecessor form matched.
   function resolveFormBaseCg(shipId, damaged = false) {
     const dmgSuffix = damaged ? '_Damaged' : '';
+    const candidateNamesFor = (en) => {
+      const names = [];
+      const ref = damaged ? en.cgDmgRef || en.cgRef : en.cgRef;
+      if (ref) {
+        const refName = ref.startsWith('/') ? `${en.modShipName} ${ref.slice(1)}` : ref;
+        names.push(refName);
+      }
+      names.push(en.fullName);
+      // Known en.kancollewiki -> yksk naming aliases (e.g. Nevada Kai Mod.2 -> Nevada Mod.2, Souya (ASU) -> Souya (AGS))
+      if (/\bKai Mod\./i.test(en.fullName)) {
+        names.push(en.fullName.replace(/\bKai Mod\./i, 'Mod.'));
+      }
+      if (en.fullName.includes('(ASU)')) {
+        names.push(en.fullName.replace('(ASU)', '(AGS)'));
+      }
+      return names;
+    };
+
+    // Pass 1: exact/alias match walking backward along remodel chain
     let curId = shipId;
     const visited = new Set();
+    let fallbackBaseName = null;
     while (curId && !visited.has(curId)) {
       visited.add(curId);
       const en = enMap[curId];
       if (en) {
-        const ref = damaged ? en.cgDmgRef || en.cgRef : en.cgRef;
-        if (ref) {
-          const refName = ref.startsWith('/') ? `${en.modShipName} ${ref.slice(1)}` : ref;
-          const rf = `Ship_Full_${refName.replace(/ /g, '_')}${dmgSuffix}.png`;
-          if (ykskFull[rf]) return { fname: rf, ...ykskFull[rf] };
+        if (!fallbackBaseName) fallbackBaseName = en.name;
+        for (const cand of candidateNamesFor(en)) {
+          const fname = `Ship_Full_${cand.replace(/ /g, '_')}${dmgSuffix}.png`;
+          if (ykskFull[fname]) return { fname, ...ykskFull[fname] };
         }
-        const fname = `Ship_Full_${en.fullName.replace(/ /g, '_')}${dmgSuffix}.png`;
-        if (ykskFull[fname]) return { fname, ...ykskFull[fname] };
-        const baseFname = `Ship_Full_${en.name.replace(/ /g, '_')}${dmgSuffix}.png`;
-        if (ykskFull[baseFname]) return { fname: baseFname, ...ykskFull[baseFname] };
       }
       curId = prevMap.get(curId);
+    }
+
+    // Pass 2: bare base ship name fallback
+    if (fallbackBaseName) {
+      const baseFname = `Ship_Full_${fallbackBaseName.replace(/ /g, '_')}${dmgSuffix}.png`;
+      if (ykskFull[baseFname]) return { fname: baseFname, ...ykskFull[baseFname] };
     }
     return null;
   }

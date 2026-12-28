@@ -1,10 +1,27 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DATA_DIR = path.resolve(__dirname, '../data');
 export const CACHE_DIR = path.join(DATA_DIR, 'cache');
+export const BASELINE_DIR = path.resolve(__dirname, '../baseline');
+
+export async function readBaselineJson(name) {
+  try {
+    const gzPath = path.join(BASELINE_DIR, `${name}.gz`);
+    const buf = await fs.readFile(gzPath);
+    return JSON.parse(zlib.gunzipSync(buf).toString('utf8'));
+  } catch {
+    try {
+      const rawPath = path.join(BASELINE_DIR, name);
+      return JSON.parse(await fs.readFile(rawPath, 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+}
 
 export async function ensureCacheDir() {
   await fs.mkdir(CACHE_DIR, { recursive: true });
