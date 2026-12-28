@@ -397,7 +397,8 @@ export const SCOPED_CSS = `
 .kcsa-modal {
   width: 100%;
   max-width: 1060px;
-  max-height: 92vh;
+  height: min(90vh, 760px);
+  max-height: calc(100vh - 28px);
   background: #0b1324;
   border: 1px solid rgba(71, 85, 105, 0.8);
   border-radius: 15px;
@@ -406,7 +407,12 @@ export const SCOPED_CSS = `
   overflow: hidden;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
 }
+.kcsa-modal.kcsa-modal-sm {
+  height: auto;
+  max-height: calc(100vh - 32px);
+}
 .kcsa-modal-head {
+  flex-shrink: 0;
   padding: 11px 16px;
   background: rgba(15, 23, 42, 0.9);
   border-bottom: 1px solid rgba(51, 65, 85, 0.75);
@@ -417,6 +423,7 @@ export const SCOPED_CSS = `
   gap: 8px;
 }
 .kcsa-remodel-bar {
+  flex-shrink: 0;
   padding: 7px 16px;
   background: rgba(2, 6, 23, 0.65);
   border-bottom: 1px solid rgba(51, 65, 85, 0.7);
@@ -428,23 +435,21 @@ export const SCOPED_CSS = `
 .kcsa-modal-body {
   display: grid;
   grid-template-columns: 7fr 5fr;
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
-@media (max-width: 860px) {
-  .kcsa-modal-body {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
-  }
-}
 .kcsa-cg-pane {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid rgba(51, 65, 85, 0.7);
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid rgba(51, 65, 85, 0.7);
 }
 .kcsa-cg-bar {
+  flex-shrink: 0;
   padding: 8px 12px;
   background: rgba(15, 23, 42, 0.65);
   border-bottom: 1px solid rgba(51, 65, 85, 0.7);
@@ -456,13 +461,27 @@ export const SCOPED_CSS = `
 }
 .kcsa-cg-canvas {
   flex: 1;
-  min-height: 340px;
+  min-height: 0;
   overflow: auto;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 12px;
+}
+.kcsa-cg-footer {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+  padding: 7px 12px;
+  border-top: 1px solid rgba(51, 65, 85, 0.75);
+  background: #070e1c;
+  font-size: 11px;
+  color: #94a3b8;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .kcsa-bg-naval {
   background-color: #0b1426;
@@ -485,9 +504,11 @@ export const SCOPED_CSS = `
 .kcsa-compare-side {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   width: 100%;
   height: 100%;
+  min-height: 0;
   align-items: center;
 }
 .kcsa-compare-box {
@@ -496,25 +517,55 @@ export const SCOPED_CSS = `
   align-items: center;
   justify-content: center;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 .kcsa-compare-box img {
-  max-height: 410px;
+  max-height: 100%;
   max-width: 100%;
   object-fit: contain;
 }
 .kcsa-voice-pane {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
   background: rgba(15, 23, 42, 0.4);
 }
 .kcsa-voice-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+@media (max-width: 860px) {
+  .kcsa-modal-body {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .kcsa-cg-pane {
+    height: auto;
+    flex-shrink: 0;
+    border-right: none;
+    border-bottom: 1px solid rgba(51, 65, 85, 0.7);
+  }
+  .kcsa-cg-canvas {
+    height: 320px;
+    flex: none;
+  }
+  .kcsa-voice-pane {
+    height: auto;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+  .kcsa-voice-list {
+    overflow: visible;
+  }
 }
 .kcsa-voice-card {
   border: 1px solid rgba(51, 65, 85, 0.85);

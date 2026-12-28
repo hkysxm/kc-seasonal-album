@@ -2045,7 +2045,8 @@ var SCOPED_CSS = `
 .kcsa-modal {
   width: 100%;
   max-width: 1060px;
-  max-height: 92vh;
+  height: min(90vh, 760px);
+  max-height: calc(100vh - 28px);
   background: #0b1324;
   border: 1px solid rgba(71, 85, 105, 0.8);
   border-radius: 15px;
@@ -2054,7 +2055,12 @@ var SCOPED_CSS = `
   overflow: hidden;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
 }
+.kcsa-modal.kcsa-modal-sm {
+  height: auto;
+  max-height: calc(100vh - 32px);
+}
 .kcsa-modal-head {
+  flex-shrink: 0;
   padding: 11px 16px;
   background: rgba(15, 23, 42, 0.9);
   border-bottom: 1px solid rgba(51, 65, 85, 0.75);
@@ -2065,6 +2071,7 @@ var SCOPED_CSS = `
   gap: 8px;
 }
 .kcsa-remodel-bar {
+  flex-shrink: 0;
   padding: 7px 16px;
   background: rgba(2, 6, 23, 0.65);
   border-bottom: 1px solid rgba(51, 65, 85, 0.7);
@@ -2076,23 +2083,21 @@ var SCOPED_CSS = `
 .kcsa-modal-body {
   display: grid;
   grid-template-columns: 7fr 5fr;
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
-@media (max-width: 860px) {
-  .kcsa-modal-body {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
-  }
-}
 .kcsa-cg-pane {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid rgba(51, 65, 85, 0.7);
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid rgba(51, 65, 85, 0.7);
 }
 .kcsa-cg-bar {
+  flex-shrink: 0;
   padding: 8px 12px;
   background: rgba(15, 23, 42, 0.65);
   border-bottom: 1px solid rgba(51, 65, 85, 0.7);
@@ -2104,13 +2109,27 @@ var SCOPED_CSS = `
 }
 .kcsa-cg-canvas {
   flex: 1;
-  min-height: 340px;
+  min-height: 0;
   overflow: auto;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 12px;
+}
+.kcsa-cg-footer {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+  padding: 7px 12px;
+  border-top: 1px solid rgba(51, 65, 85, 0.75);
+  background: #070e1c;
+  font-size: 11px;
+  color: #94a3b8;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .kcsa-bg-naval {
   background-color: #0b1426;
@@ -2133,9 +2152,11 @@ var SCOPED_CSS = `
 .kcsa-compare-side {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   width: 100%;
   height: 100%;
+  min-height: 0;
   align-items: center;
 }
 .kcsa-compare-box {
@@ -2144,25 +2165,55 @@ var SCOPED_CSS = `
   align-items: center;
   justify-content: center;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 .kcsa-compare-box img {
-  max-height: 410px;
+  max-height: 100%;
   max-width: 100%;
   object-fit: contain;
 }
 .kcsa-voice-pane {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
   background: rgba(15, 23, 42, 0.4);
 }
 .kcsa-voice-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+@media (max-width: 860px) {
+  .kcsa-modal-body {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .kcsa-cg-pane {
+    height: auto;
+    flex-shrink: 0;
+    border-right: none;
+    border-bottom: 1px solid rgba(51, 65, 85, 0.7);
+  }
+  .kcsa-cg-canvas {
+    height: 320px;
+    flex: none;
+  }
+  .kcsa-voice-pane {
+    height: auto;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+  .kcsa-voice-list {
+    overflow: visible;
+  }
 }
 .kcsa-voice-card {
   border: 1px solid rgba(51, 65, 85, 0.85);
@@ -2420,7 +2471,7 @@ function ShipDetailModal({
       src: cgMode === "compare_dmg" ? baseDmgUrl : baseFullUrl,
       alt: "\u5E38\u9A7B\u7ACB\u7ED8"
     }
-  ))) : /* @__PURE__ */ import_react.default.createElement("div", { style: { width: "100%", display: "flex", flexDirection: "column", alignItems: "center" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { position: "relative", maxWidth: 460, width: "100%", height: 390 } }, /* @__PURE__ */ import_react.default.createElement(
+  ))) : /* @__PURE__ */ import_react.default.createElement("div", { style: { width: "100%", height: "100%", minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center" } }, /* @__PURE__ */ import_react.default.createElement("div", { style: { position: "relative", maxWidth: 460, width: "100%", flex: 1, minHeight: 0 } }, /* @__PURE__ */ import_react.default.createElement(
     "img",
     {
       src: cgMode === "compare_dmg" ? baseDmgUrl : baseFullUrl,
@@ -2465,7 +2516,7 @@ function ShipDetailModal({
       max: 100,
       value: splitPos,
       onChange: (e) => setSplitPos(Number(e.target.value)),
-      style: { width: 280, marginTop: 10 }
+      style: { width: 280, marginTop: 8, flexShrink: 0 }
     }
   )) : /* @__PURE__ */ import_react.default.createElement(
     "img",
@@ -2473,31 +2524,14 @@ function ShipDetailModal({
       src: singleAsset.url,
       alt: form.zhName,
       style: {
-        maxHeight: 420,
+        maxHeight: "100%",
         maxWidth: "100%",
         objectFit: "contain",
         transform: `scale(${zoom})`,
         transition: "transform 0.12s ease"
       }
     }
-  )), /* @__PURE__ */ import_react.default.createElement(
-    "div",
-    {
-      style: {
-        padding: "6px 12px",
-        borderTop: "1px solid rgba(51, 65, 85, 0.7)",
-        background: "rgba(2, 6, 23, 0.75)",
-        fontSize: 11,
-        color: "#94a3b8",
-        display: "flex",
-        justifyContent: "space-between",
-        flexWrap: "wrap",
-        gap: 6
-      }
-    },
-    /* @__PURE__ */ import_react.default.createElement("span", null, form.seasonalCg ? `\u66F4\u65B0\uFF1A${form.seasonalCg.lastModifiedDate || "\u672A\u77E5"} \xB7 \u89C6\u89C9\u5DEE\u5F02\uFF1A${form.seasonalCg.dimChanged ? "\u753B\u5E03\u5C3A\u5BF8\u53D8\u5316" : `${(form.seasonalCg.diffRatio * 100).toFixed(1)}%`}` : "\u8BE5\u5F62\u6001\u5F53\u524D\u4E3A\u5E38\u9A7B\u7ACB\u7ED8"),
-    /* @__PURE__ */ import_react.default.createElement("span", null, "\u4F53\u79EF\uFF1A", ((_a = form.seasonalCg) != null && _a.liveSize ? form.seasonalCg.liveSize / 1024 : 0).toFixed(1), " KB")
-  )), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-pane" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-cg-bar" }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 6 } }, /* @__PURE__ */ import_react.default.createElement(
+  )), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-cg-footer" }, /* @__PURE__ */ import_react.default.createElement("span", null, form.seasonalCg ? `\u66F4\u65B0\uFF1A${form.seasonalCg.lastModifiedDate || "\u672A\u77E5"} \xB7 \u89C6\u89C9\u5DEE\u5F02\uFF1A${form.seasonalCg.dimChanged ? "\u753B\u5E03\u5C3A\u5BF8\u53D8\u5316" : `${(form.seasonalCg.diffRatio * 100).toFixed(1)}%`}` : "\u8BE5\u5F62\u6001\u5F53\u524D\u4E3A\u5E38\u9A7B\u7ACB\u7ED8"), /* @__PURE__ */ import_react.default.createElement("span", null, (_a = form.seasonalCg) != null && _a.liveSize ? `\u4F53\u79EF\uFF1A${(form.seasonalCg.liveSize / 1024).toFixed(1)} KB` : `ID #${form.apiId}`))), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-pane" }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-cg-bar" }, /* @__PURE__ */ import_react.default.createElement("div", { style: { display: "flex", gap: 6 } }, /* @__PURE__ */ import_react.default.createElement(
     "button",
     {
       className: `kcsa-btn ${voiceTab === "seasonal" ? "kcsa-btn-active" : ""}`,
@@ -2799,7 +2833,7 @@ function SeasonalAlbumView() {
       onPrev: selectedIndex > 0 ? () => setSelectedRootId(filtered[selectedIndex - 1].rootId) : void 0,
       onNext: selectedIndex >= 0 && selectedIndex < filtered.length - 1 ? () => setSelectedRootId(filtered[selectedIndex + 1].rootId) : void 0
     }
-  ), showShareModal && /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-modal-backdrop", onClick: () => setShowShareModal(!1) }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-modal", style: { maxWidth: 560 }, onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-modal-head" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#fff" } }, "\u4E0E poi / \u6D77\u8272\u76F8\u7C3F\u8D44\u6E90\u5171\u4EAB\u72B6\u6001\uFF08\u96F6\u91CD\u590D\u5360\u7528\uFF09"), /* @__PURE__ */ import_react.default.createElement("button", { className: "kcsa-btn", onClick: () => setShowShareModal(!1) }, "\u2715")), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16, display: "flex", flexDirection: "column", gap: 10, fontSize: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-card" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#6ee7b7" } }, "1. \u6E38\u620F\u7ACB\u7ED8\u4E0E\u8BED\u97F3\u7F13\u5B58\uFF08\u4E0E\u6D77\u8272\u76F8\u7C3F 100% \u5171\u7528\uFF09"), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#cbd5e1", marginTop: 4 } }, "\u8DEF\u5F84\uFF1A", /* @__PURE__ */ import_react.default.createElement("code", null, shareInfo.poiCacheDir)), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#94a3b8", marginTop: 2 } }, "\u72B6\u6001\uFF1A", shareInfo.kancolleCacheExists ? "\u2705 \u5DF2\u68C0\u6D4B\u5230\u7F13\u5B58\u76EE\u5F55\uFF0C\u4F18\u5148\u76F4\u8BFB\u672C\u5730 file:// \u53CA .hack \u9B54\u6539\u6587\u4EF6\uFF0C\u4E0D\u91CD\u590D\u4E0B\u8F7D" : "\u23F3 \u672A\u53D1\u73B0\u672C\u5730\u7F13\u5B58\u6587\u4EF6\uFF0C\u5C06\u6309\u9700\u76F4\u8FDE\u6E38\u620F\u670D\u52A1\u5668\uFF0C\u7EDD\u4E0D\u91CD\u590D\u5199\u76D8")), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-card" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#7dd3fc" } }, "2. \u6E38\u620F\u4E3B\u6570\u636E (start2)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#cbd5e1", marginTop: 4 } }, "\u5F53\u524D\u6765\u6E90\uFF1A", shareInfo.masterSource)), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-card" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#fcd34d" } }, "3. \u5B57\u5E55\u5E93\u4E0E\u6D77\u8272\u76F8\u7C3F\u8054\u52A8"), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#cbd5e1", marginTop: 4 } }, "\u5B57\u5E55\u5E93\uFF1A", shareInfo.subtitleShared ? "\u2705 " : "\u2139 ", shareInfo.subtitleSource), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#cbd5e1", marginTop: 4 } }, "\u6D77\u8272\u76F8\u7C3F IPC\uFF1A", shareInfo.navyAlbumIpc ? "\u2705 \u5DF2\u68C0\u6D4B\u5230\u6D77\u8272\u76F8\u7C3F\uFF0C\u8BE6\u60C5\u9875\u652F\u6301\u4E00\u952E\u8DF3\u8F6C" : "\u672A\u68C0\u6D4B\u5230\u6D77\u8272\u76F8\u7C3F\u8FD0\u884C\uFF08\u72EC\u7ACB\u53EF\u7528\uFF09")), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-card" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#e2e8f0" } }, "4. \u672C\u63D2\u4EF6\u81EA\u8EAB\u8F7B\u91CF\u7F13\u5B58\u5360\u7528"), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#94a3b8", marginTop: 4 } }, "\u4EC5\u4FDD\u5B58\u7D27\u51D1 JSON \u6307\u7EB9\u7D22\u5F15\uFF08\u65E0\u4EFB\u4F55 PNG/MP3 \u526F\u672C\uFF09\uFF1A", /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#6ee7b7" } }, shareInfo.ownDiskKB, " KB"), /* @__PURE__ */ import_react.default.createElement("br", null), "\u76EE\u5F55\uFF1A", /* @__PURE__ */ import_react.default.createElement("code", null, shareInfo.ownCacheDir)))))));
+  ), showShareModal && /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-modal-backdrop", onClick: () => setShowShareModal(!1) }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-modal kcsa-modal-sm", style: { maxWidth: 560 }, onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-modal-head" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#fff" } }, "\u4E0E poi / \u6D77\u8272\u76F8\u7C3F\u8D44\u6E90\u5171\u4EAB\u72B6\u6001\uFF08\u96F6\u91CD\u590D\u5360\u7528\uFF09"), /* @__PURE__ */ import_react.default.createElement("button", { className: "kcsa-btn", onClick: () => setShowShareModal(!1) }, "\u2715")), /* @__PURE__ */ import_react.default.createElement("div", { style: { padding: 16, display: "flex", flexDirection: "column", gap: 10, fontSize: 12 } }, /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-card" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#6ee7b7" } }, "1. \u6E38\u620F\u7ACB\u7ED8\u4E0E\u8BED\u97F3\u7F13\u5B58\uFF08\u4E0E\u6D77\u8272\u76F8\u7C3F 100% \u5171\u7528\uFF09"), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#cbd5e1", marginTop: 4 } }, "\u8DEF\u5F84\uFF1A", /* @__PURE__ */ import_react.default.createElement("code", null, shareInfo.poiCacheDir)), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#94a3b8", marginTop: 2 } }, "\u72B6\u6001\uFF1A", shareInfo.kancolleCacheExists ? "\u2705 \u5DF2\u68C0\u6D4B\u5230\u7F13\u5B58\u76EE\u5F55\uFF0C\u4F18\u5148\u76F4\u8BFB\u672C\u5730 file:// \u53CA .hack \u9B54\u6539\u6587\u4EF6\uFF0C\u4E0D\u91CD\u590D\u4E0B\u8F7D" : "\u23F3 \u672A\u53D1\u73B0\u672C\u5730\u7F13\u5B58\u6587\u4EF6\uFF0C\u5C06\u6309\u9700\u76F4\u8FDE\u6E38\u620F\u670D\u52A1\u5668\uFF0C\u7EDD\u4E0D\u91CD\u590D\u5199\u76D8")), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-card" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#7dd3fc" } }, "2. \u6E38\u620F\u4E3B\u6570\u636E (start2)"), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#cbd5e1", marginTop: 4 } }, "\u5F53\u524D\u6765\u6E90\uFF1A", shareInfo.masterSource)), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-card" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#fcd34d" } }, "3. \u5B57\u5E55\u5E93\u4E0E\u6D77\u8272\u76F8\u7C3F\u8054\u52A8"), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#cbd5e1", marginTop: 4 } }, "\u5B57\u5E55\u5E93\uFF1A", shareInfo.subtitleShared ? "\u2705 " : "\u2139 ", shareInfo.subtitleSource), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#cbd5e1", marginTop: 4 } }, "\u6D77\u8272\u76F8\u7C3F IPC\uFF1A", shareInfo.navyAlbumIpc ? "\u2705 \u5DF2\u68C0\u6D4B\u5230\u6D77\u8272\u76F8\u7C3F\uFF0C\u8BE6\u60C5\u9875\u652F\u6301\u4E00\u952E\u8DF3\u8F6C" : "\u672A\u68C0\u6D4B\u5230\u6D77\u8272\u76F8\u7C3F\u8FD0\u884C\uFF08\u72EC\u7ACB\u53EF\u7528\uFF09")), /* @__PURE__ */ import_react.default.createElement("div", { className: "kcsa-voice-card" }, /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#e2e8f0" } }, "4. \u672C\u63D2\u4EF6\u81EA\u8EAB\u8F7B\u91CF\u7F13\u5B58\u5360\u7528"), /* @__PURE__ */ import_react.default.createElement("div", { style: { color: "#94a3b8", marginTop: 4 } }, "\u4EC5\u4FDD\u5B58\u7D27\u51D1 JSON \u6307\u7EB9\u7D22\u5F15\uFF08\u65E0\u4EFB\u4F55 PNG/MP3 \u526F\u672C\uFF09\uFF1A", /* @__PURE__ */ import_react.default.createElement("strong", { style: { color: "#6ee7b7" } }, shareInfo.ownDiskKB, " KB"), /* @__PURE__ */ import_react.default.createElement("br", null), "\u76EE\u5F55\uFF1A", /* @__PURE__ */ import_react.default.createElement("code", null, shareInfo.ownCacheDir)))))));
 }
 
 // src/index.jsx

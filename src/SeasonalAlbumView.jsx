@@ -355,8 +355,8 @@ function ShipDetailModal({
                     </div>
                   </div>
                 ) : (
-                  <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <div style={{ position: 'relative', maxWidth: 460, width: '100%', height: 390 }}>
+                  <div style={{ width: '100%', height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <div style={{ position: 'relative', maxWidth: 460, width: '100%', flex: 1, minHeight: 0 }}>
                       <img
                         src={cgMode === 'compare_dmg' ? baseDmgUrl : baseFullUrl}
                         alt="常驻立绘"
@@ -393,7 +393,7 @@ function ShipDetailModal({
                       max={100}
                       value={splitPos}
                       onChange={(e) => setSplitPos(Number(e.target.value))}
-                      style={{ width: 280, marginTop: 10 }}
+                      style={{ width: 280, marginTop: 8, flexShrink: 0 }}
                     />
                   </div>
                 )
@@ -402,7 +402,7 @@ function ShipDetailModal({
                   src={singleAsset.url}
                   alt={form.zhName}
                   style={{
-                    maxHeight: 420,
+                    maxHeight: '100%',
                     maxWidth: '100%',
                     objectFit: 'contain',
                     transform: `scale(${zoom})`,
@@ -412,19 +412,7 @@ function ShipDetailModal({
               )}
             </div>
 
-            <div
-              style={{
-                padding: '6px 12px',
-                borderTop: '1px solid rgba(51, 65, 85, 0.7)',
-                background: 'rgba(2, 6, 23, 0.75)',
-                fontSize: 11,
-                color: '#94a3b8',
-                display: 'flex',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 6,
-              }}
-            >
+            <div className="kcsa-cg-footer">
               <span>
                 {form.seasonalCg
                   ? `更新：${form.seasonalCg.lastModifiedDate || '未知'} · 视觉差异：${
@@ -434,7 +422,11 @@ function ShipDetailModal({
                     }`
                   : '该形态当前为常驻立绘'}
               </span>
-              <span>体积：{(form.seasonalCg?.liveSize ? form.seasonalCg.liveSize / 1024 : 0).toFixed(1)} KB</span>
+              <span>
+                {form.seasonalCg?.liveSize
+                  ? `体积：${(form.seasonalCg.liveSize / 1024).toFixed(1)} KB`
+                  : `ID #${form.apiId}`}
+              </span>
             </div>
           </div>
 
@@ -1154,7 +1146,7 @@ export function SeasonalAlbumView() {
       {/* Shared resource status modal */}
       {showShareModal && (
         <div className="kcsa-modal-backdrop" onClick={() => setShowShareModal(false)}>
-          <div className="kcsa-modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+          <div className="kcsa-modal kcsa-modal-sm" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
             <div className="kcsa-modal-head">
               <strong style={{ color: '#fff' }}>与 poi / 海色相簿资源共享状态（零重复占用）</strong>
               <button className="kcsa-btn" onClick={() => setShowShareModal(false)}>
