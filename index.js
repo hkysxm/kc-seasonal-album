@@ -673,7 +673,7 @@ function getResourceSharingSummary() {
 }
 
 // src/canvasVerifier.js
-var GRID = 64, FP_CACHE_FILE = "base-cg-fingerprints-v1.json", fpCacheMem = null;
+var GRID = 64, FP_CACHE_FILE = "base-cg-fingerprints-v2.json", fpCacheMem = null;
 function getFpCache() {
   return fpCacheMem || (fpCacheMem = readPluginCache(FP_CACHE_FILE) || {}), fpCacheMem;
 }
@@ -695,43 +695,64 @@ async function computePngFingerprint(buf) {
       URL.revokeObjectURL(url);
     }
   }
-  let canvas = document.createElement("canvas");
+  let srcCanvas = document.createElement("canvas");
+  srcCanvas.width = width, srcCanvas.height = height;
+  let srcCtx = srcCanvas.getContext("2d", { willReadFrequently: !0 });
+  srcCtx.clearRect(0, 0, width, height), srcCtx.drawImage(source, 0, 0), typeof source.close == "function" && source.close();
+  let srcData = srcCtx.getImageData(0, 0, width, height).data, minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) {
+    let rowOff = y * width * 4;
+    for (let x = 0; x < width; x++)
+      srcData[rowOff + x * 4 + 3] > 16 && (x < minX && (minX = x), y < minY && (minY = y), x > maxX && (maxX = x), y > maxY && (maxY = y));
+  }
+  (maxX < minX || maxY < minY) && (minX = 0, minY = 0, maxX = width - 1, maxY = height - 1);
+  let bw = Math.max(1, maxX - minX + 1), bh = Math.max(1, maxY - minY + 1), canvas = document.createElement("canvas");
   canvas.width = GRID, canvas.height = GRID;
   let ctx = canvas.getContext("2d", { willReadFrequently: !0 });
-  ctx.clearRect(0, 0, GRID, GRID), ctx.drawImage(source, 0, 0, GRID, GRID), typeof source.close == "function" && source.close();
+  ctx.clearRect(0, 0, GRID, GRID), ctx.drawImage(srcCanvas, minX, minY, bw, bh, 0, 0, GRID, GRID);
   let rgba = ctx.getImageData(0, 0, GRID, GRID).data, out = new Uint8Array(GRID * GRID * 4);
   for (let i = 0; i < GRID * GRID; i++) {
     let o = i * 4, a = rgba[o + 3];
     out[o] = Math.round(rgba[o] * a / 255), out[o + 1] = Math.round(rgba[o + 1] * a / 255), out[o + 2] = Math.round(rgba[o + 2] * a / 255), out[o + 3] = a;
   }
   return {
+    v: 2,
     w: width,
     h: height,
+    bw,
+    bh,
     b64: Buffer.from(out).toString("base64")
   };
 }
 function compareFingerprints(fpA, fpB) {
-  if (Math.abs(fpA.w - fpB.w) > 4 || Math.abs(fpA.h - fpB.h) > 4)
-    return { isDifferent: !0, diffRatio: 1, maxPatchCount: 64, dimChanged: !0 };
-  let a = Buffer.from(fpA.b64, "base64"), b = Buffer.from(fpB.b64, "base64"), THRESH = 22, active = 0, diff = 0, mask = new Uint8Array(GRID * GRID);
+  let aspectA = (fpA.bw || fpA.w) / Math.max(1, fpA.bh || fpA.h), aspectB = (fpB.bw || fpB.w) / Math.max(1, fpB.bh || fpB.h), aspectDiff = Math.abs(aspectA - aspectB) / Math.max(aspectA, aspectB), a = Buffer.from(fpA.b64, "base64"), b = Buffer.from(fpB.b64, "base64"), SOFT_THRESH = 24, STRONG_THRESH = 48, active = 0, diff = 0, strongDiff = 0, strongMask = new Uint8Array(GRID * GRID);
   for (let i = 0; i < GRID * GRID; i++) {
     let o = i * 4, aa = a[o + 3], ba = b[o + 3];
-    aa <= 12 && ba <= 12 || (active++, (Math.abs(a[o] - b[o]) > THRESH || Math.abs(a[o + 1] - b[o + 1]) > THRESH || Math.abs(a[o + 2] - b[o + 2]) > THRESH || Math.abs(aa - ba) > THRESH) && (diff++, mask[i] = 1));
+    if (aa <= 16 && ba <= 16) continue;
+    active++;
+    let maxDelta = Math.max(
+      Math.abs(a[o] - b[o]),
+      Math.abs(a[o + 1] - b[o + 1]),
+      Math.abs(a[o + 2] - b[o + 2]),
+      Math.abs(aa - ba)
+    );
+    maxDelta > SOFT_THRESH && diff++, maxDelta > STRONG_THRESH && (strongDiff++, strongMask[i] = 1);
   }
-  let diffRatio = active > 0 ? diff / active : 0, maxPatchCount = 0, PATCH = 8;
+  let diffRatio = active > 0 ? diff / active : 0, strongDiffRatio = active > 0 ? strongDiff / active : 0, maxStrongPatch = 0, PATCH = 8;
   for (let py = 0; py <= GRID - PATCH; py += 4)
     for (let px = 0; px <= GRID - PATCH; px += 4) {
       let c = 0;
       for (let dy = 0; dy < PATCH; dy++) {
         let row = (py + dy) * GRID + px;
-        for (let dx = 0; dx < PATCH; dx++) c += mask[row + dx];
+        for (let dx = 0; dx < PATCH; dx++) c += strongMask[row + dx];
       }
-      c > maxPatchCount && (maxPatchCount = c);
+      c > maxStrongPatch && (maxStrongPatch = c);
     }
   return {
-    isDifferent: diffRatio >= 0.012 || maxPatchCount >= 14,
+    isDifferent: strongDiffRatio >= 0.035 || maxStrongPatch >= 18 || aspectDiff >= 0.08 && diffRatio >= 0.12,
     diffRatio: Number(diffRatio.toFixed(4)),
-    maxPatchCount,
+    strongDiffRatio: Number(strongDiffRatio.toFixed(4)),
+    maxPatchCount: maxStrongPatch,
     dimChanged: !1
   };
 }
@@ -852,7 +873,7 @@ function pickJpWikiQuoteForDate(entries, isoDate, slotIndex = 0) {
 }
 
 // src/scanner.js
-var SCAN_CACHE_FILE = "last-scan-result.json", YKSK_CACHE_FILE = "yksk-base-index.json", EN_MOD_CACHE_FILE = "en-ship-index.json", ZH_VOICE_CACHE_FILE = "zh-base-voice-sizes.json", KCWIKI_ID_CACHE_FILE = "wiki-id-map.json", SEASONAL_ARCHIVE_FILE = "kcwiki-seasonal-quotes.json", SEASONAL_INDEX_FILE = "kcwiki-seasonal-index.json", WIKI_TTL = 1440 * 60 * 1e3, VOICE_ID3_TOLERANCE = 1024, VOICE_MIN_DATE_MS = Date.parse("2023-06-01T00:00:00Z");
+var SCAN_CACHE_FILE = "last-scan-result.json", YKSK_CACHE_FILE = "yksk-base-index.json", EN_MOD_CACHE_FILE = "en-ship-index-v2.json", ZH_VOICE_CACHE_FILE = "zh-base-voice-sizes.json", KCWIKI_ID_CACHE_FILE = "wiki-id-map.json", SEASONAL_ARCHIVE_FILE = "kcwiki-seasonal-quotes.json", SEASONAL_INDEX_FILE = "kcwiki-seasonal-index.json", WIKI_TTL = 1440 * 60 * 1e3, VOICE_ID3_TOLERANCE = 1024, VOICE_MIN_DATE_MS = Date.parse("2023-06-01T00:00:00Z");
 function toIsoDate(lm) {
   if (!lm) return "";
   let d = new Date(lm);
@@ -905,7 +926,7 @@ async function loadEnShipIndex(force = !1) {
     apcont && (url += "&apcontinue=" + encodeURIComponent(apcont));
     let data = await fetchJson(url, { timeoutMs: 2e4 });
     for (let p of ((_a = data.query) == null ? void 0 : _a.allpages) || [])
-      !p.title.includes("/doc") && !p.title.includes("(fog)") && titles.push(p.title);
+      !p.title.includes("/doc") && !p.title.includes("(fog)") && !p.title.includes("Mist:") && !p.title.includes("Abyssal") && titles.push(p.title);
     if ((_b = data.continue) != null && _b.apcontinue) apcont = data.continue.apcontinue;
     else break;
   }
@@ -917,11 +938,15 @@ async function loadEnShipIndex(force = !1) {
     for (let page of Object.values(((_a2 = data.query) == null ? void 0 : _a2.pages) || {})) {
       let text = (_e = (_d = (_c = (_b2 = page.revisions) == null ? void 0 : _b2[0]) == null ? void 0 : _c.slots) == null ? void 0 : _d.main) == null ? void 0 : _e["*"];
       if (!text) continue;
-      let modShipName = page.title.replace(/^Module:Data\/Ship\//, ""), re = /\["([^"]*)"\]\s*=\s*\{([\s\S]*?)(?=\n\s*\["[^"]*"\]\s*=\s*\{|\n\s*seasonals\s*=|\n\})/g, m;
+      let modShipName = page.title.replace(/^Module:Data\/Ship\//, "");
+      if (modShipName.includes(":")) continue;
+      let re = /\["([^"]*)"\]\s*=\s*\{([\s\S]*?)(?=\n\s*\["[^"]*"\]\s*=\s*\{|\n\s*seasonals\s*=|\n\})/g, m;
       for (; (m = re.exec(text)) !== null; ) {
         let key = m[1];
-        if (key.includes("*")) continue;
-        let body = m[2], apiIdM = body.match(/_api_id\s*=\s*(\d+)/);
+        if (key.includes("*") || /\b(Vita|Arcade|Mist|Fog)\b/i.test(key)) continue;
+        let body = m[2];
+        if (/_non_player\s*=\s*true/i.test(body)) continue;
+        let apiIdM = body.match(/_api_id\s*=\s*(\d+)/);
         if (!apiIdM) continue;
         let apiId = Number(apiIdM[1]), name = ((_f = body.match(/_name\s*=\s*"([^"]+)"/)) == null ? void 0 : _f[1]) || modShipName, suffix = ((_g = body.match(/_suffix\s*=\s*"([^"]+)"/)) == null ? void 0 : _g[1]) || key || "", cgRef = ((_h = body.match(/_cg_reference\s*=\s*"([^"]+)"/)) == null ? void 0 : _h[1]) || null, cgDmgRef = ((_i = body.match(/_cg_damaged_reference\s*=\s*"([^"]+)"/)) == null ? void 0 : _i[1]) || null;
         map[apiId] = {
@@ -975,22 +1000,25 @@ function buildCharacterGroups(playerShips, wikiIdMap, enMap, graphMap, ykskFull)
     afterId > 0 && byId.has(afterId) && (adj.get(s.api_id).add(afterId), adj.get(afterId).add(s.api_id), inDeg.set(afterId, (inDeg.get(afterId) || 0) + 1), prevMap.has(afterId) || prevMap.set(afterId, s.api_id));
   }
   function resolveBaseCg(shipId, damaged = !1) {
-    let dmgSuffix = damaged ? "_Damaged" : "", cur = shipId, seen = /* @__PURE__ */ new Set();
+    let dmgSuffix = damaged ? "_Damaged" : "", candidateNamesFor = (en) => {
+      let names = [], ref = damaged && en.cgDmgRef || en.cgRef;
+      return ref && names.push(ref.startsWith("/") ? `${en.modShipName} ${ref.slice(1)}` : ref), names.push(en.fullName), /\bKai Mod\./i.test(en.fullName) && names.push(en.fullName.replace(/\bKai Mod\./i, "Mod.")), en.fullName.includes("(ASU)") && names.push(en.fullName.replace("(ASU)", "(AGS)")), names;
+    }, cur = shipId, seen = /* @__PURE__ */ new Set(), fallbackBaseName = null;
     for (; cur && !seen.has(cur); ) {
       seen.add(cur);
       let en = enMap[cur];
       if (en) {
-        let ref = damaged && en.cgDmgRef || en.cgRef;
-        if (ref) {
-          let rf = `Ship_Full_${(ref.startsWith("/") ? `${en.modShipName} ${ref.slice(1)}` : ref).replace(/ /g, "_")}${dmgSuffix}.png`;
-          if (ykskFull[rf]) return { fname: rf, ...ykskFull[rf] };
+        fallbackBaseName || (fallbackBaseName = en.name);
+        for (let cand of candidateNamesFor(en)) {
+          let fn = `Ship_Full_${cand.replace(/ /g, "_")}${dmgSuffix}.png`;
+          if (ykskFull[fn]) return { fname: fn, ...ykskFull[fn] };
         }
-        let fn = `Ship_Full_${en.fullName.replace(/ /g, "_")}${dmgSuffix}.png`;
-        if (ykskFull[fn]) return { fname: fn, ...ykskFull[fn] };
-        let bfn = `Ship_Full_${en.name.replace(/ /g, "_")}${dmgSuffix}.png`;
-        if (ykskFull[bfn]) return { fname: bfn, ...ykskFull[bfn] };
       }
       cur = prevMap.get(cur);
+    }
+    if (fallbackBaseName) {
+      let bfn = `Ship_Full_${fallbackBaseName.replace(/ /g, "_")}${dmgSuffix}.png`;
+      if (ykskFull[bfn]) return { fname: bfn, ...ykskFull[bfn] };
     }
     return null;
   }
@@ -1483,6 +1511,7 @@ async function runFullScan({ serverHostOverride = "", forceWiki = !1, onProgress
   for (let g of [...master.api_mst_shipgraph || []].filter((x) => x && x.api_id <= 1500).sort((a, b) => a.api_id - b.api_id))
     hashObj.update(`${g.api_id}:${g.api_filename || ""}:${(g.api_version || []).join(",")};`);
   let start2Hash = hashObj.digest("hex").slice(0, 16), result = {
+    algoVersion: 2,
     scannedAt: (/* @__PURE__ */ new Date()).toISOString(),
     durationMs: Date.now() - startedAt,
     serverHost,
@@ -1584,7 +1613,11 @@ function clearBgError() {
 function shouldAutoScan({ fromStart2Event = !1 } = {}) {
   if (ensureInit(), !bgState.autoScan) return { needed: !1, reason: "" };
   let cached = bgState.data || getCachedScanResult();
-  if (!cached) return { needed: !0, reason: "\u9996\u6B21\u521D\u59CB\u5316\u540E\u53F0\u81EA\u52A8\u626B\u63CF" };
+  if (!cached || cached.algoVersion !== 2)
+    return {
+      needed: !0,
+      reason: cached ? "\u7ACB\u7ED8\u7CBE\u51C6\u6821\u9A8C\u7B97\u6CD5\u5347\u7EA7\uFF0C\u540E\u53F0\u81EA\u52A8\u5237\u65B0" : "\u9996\u6B21\u521D\u59CB\u5316\u540E\u53F0\u81EA\u52A8\u626B\u63CF"
+    };
   let liveHash = getLivePoiStart2Hash();
   if (liveHash && cached.start2Hash && liveHash !== cached.start2Hash)
     return { needed: !0, reason: "\u68C0\u6D4B\u5230\u6E38\u620F\u7EF4\u62A4\u66F4\u65B0 (api_start2 \u53D8\u5316)" };

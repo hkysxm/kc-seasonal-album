@@ -1,6 +1,6 @@
 {
   "name": "poi-plugin-seasonal-album",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "海色限定图鉴 — 精准监测当前实装中的期间限定立绘与限定语音（自动剔除下线立绘），与 poi 及海色相簿共享缓存与主数据。",
   "main": "index.js",
   "files": [

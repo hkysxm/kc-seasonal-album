@@ -24,7 +24,7 @@ import {
 
 const SCAN_CACHE_FILE = 'last-scan-result.json';
 const YKSK_CACHE_FILE = 'yksk-base-index.json';
-const EN_MOD_CACHE_FILE = 'en-ship-index.json';
+const EN_MOD_CACHE_FILE = 'en-ship-index-v2.json';
 const ZH_VOICE_CACHE_FILE = 'zh-base-voice-sizes.json';
 const KCWIKI_ID_CACHE_FILE = 'wiki-id-map.json'; // Tiny ~20KB { apiId: [wikiId, zhName] } instead of 3MB kcdata!
 const SEASONAL_ARCHIVE_FILE = 'kcwiki-seasonal-quotes.json';
@@ -102,7 +102,14 @@ async function loadEnShipIndex(force = false) {
     if (apcont) url += '&apcontinue=' + encodeURIComponent(apcont);
     const data = await fetchJson(url, { timeoutMs: 20000 });
     for (const p of data.query?.allpages || []) {
-      if (!p.title.includes('/doc') && !p.title.includes('(fog)')) titles.push(p.title);
+      if (
+        !p.title.includes('/doc') &&
+        !p.title.includes('(fog)') &&
+        !p.title.includes('Mist:') &&
+        !p.title.includes('Abyssal')
+      ) {
+        titles.push(p.title);
+      }
     }
     if (data.continue?.apcontinue) apcont = data.continue.apcontinue;
     else break;
@@ -120,13 +127,15 @@ async function loadEnShipIndex(force = false) {
       const text = page.revisions?.[0]?.slots?.main?.['*'];
       if (!text) continue;
       const modShipName = page.title.replace(/^Module:Data\/Ship\//, '');
+      if (modShipName.includes(':')) continue;
       const re =
         /\["([^"]*)"\]\s*=\s*\{([\s\S]*?)(?=\n\s*\["[^"]*"\]\s*=\s*\{|\n\s*seasonals\s*=|\n\})/g;
       let m;
       while ((m = re.exec(text)) !== null) {
         const key = m[1];
-        if (key.includes('*')) continue;
+        if (key.includes('*') || /\b(Vita|Arcade|Mist|Fog)\b/i.test(key)) continue;
         const body = m[2];
+        if (/_non_player\s*=\s*true/i.test(body)) continue;
         const apiIdM = body.match(/_api_id\s*=\s*(\d+)/);
         if (!apiIdM) continue;
         const apiId = Number(apiIdM[1]);
@@ -211,24 +220,40 @@ function buildCharacterGroups(playerShips, wikiIdMap, enMap, graphMap, ykskFull)
 
   function resolveBaseCg(shipId, damaged = false) {
     const dmgSuffix = damaged ? '_Damaged' : '';
+    const candidateNamesFor = (en) => {
+      const names = [];
+      const ref = damaged ? en.cgDmgRef || en.cgRef : en.cgRef;
+      if (ref) {
+        names.push(ref.startsWith('/') ? `${en.modShipName} ${ref.slice(1)}` : ref);
+      }
+      names.push(en.fullName);
+      if (/\bKai Mod\./i.test(en.fullName)) {
+        names.push(en.fullName.replace(/\bKai Mod\./i, 'Mod.'));
+      }
+      if (en.fullName.includes('(ASU)')) {
+        names.push(en.fullName.replace('(ASU)', '(AGS)'));
+      }
+      return names;
+    };
+
     let cur = shipId;
     const seen = new Set();
+    let fallbackBaseName = null;
     while (cur && !seen.has(cur)) {
       seen.add(cur);
       const en = enMap[cur];
       if (en) {
-        const ref = damaged ? en.cgDmgRef || en.cgRef : en.cgRef;
-        if (ref) {
-          const rn = ref.startsWith('/') ? `${en.modShipName} ${ref.slice(1)}` : ref;
-          const rf = `Ship_Full_${rn.replace(/ /g, '_')}${dmgSuffix}.png`;
-          if (ykskFull[rf]) return { fname: rf, ...ykskFull[rf] };
+        if (!fallbackBaseName) fallbackBaseName = en.name;
+        for (const cand of candidateNamesFor(en)) {
+          const fn = `Ship_Full_${cand.replace(/ /g, '_')}${dmgSuffix}.png`;
+          if (ykskFull[fn]) return { fname: fn, ...ykskFull[fn] };
         }
-        const fn = `Ship_Full_${en.fullName.replace(/ /g, '_')}${dmgSuffix}.png`;
-        if (ykskFull[fn]) return { fname: fn, ...ykskFull[fn] };
-        const bfn = `Ship_Full_${en.name.replace(/ /g, '_')}${dmgSuffix}.png`;
-        if (ykskFull[bfn]) return { fname: bfn, ...ykskFull[bfn] };
       }
       cur = prevMap.get(cur);
+    }
+    if (fallbackBaseName) {
+      const bfn = `Ship_Full_${fallbackBaseName.replace(/ /g, '_')}${dmgSuffix}.png`;
+      if (ykskFull[bfn]) return { fname: bfn, ...ykskFull[bfn] };
     }
     return null;
   }
@@ -965,6 +990,7 @@ export async function runFullScan({ serverHostOverride = '', forceWiki = false, 
   const start2Hash = hashObj.digest('hex').slice(0, 16);
 
   const result = {
+    algoVersion: 2,
     scannedAt: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
     serverHost,

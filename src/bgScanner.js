@@ -114,7 +114,12 @@ export function shouldAutoScan({ fromStart2Event = false } = {}) {
   ensureInit();
   if (!bgState.autoScan) return { needed: false, reason: '' };
   const cached = bgState.data || getCachedScanResult();
-  if (!cached) return { needed: true, reason: '首次初始化后台自动扫描' };
+  if (!cached || cached.algoVersion !== 2) {
+    return {
+      needed: true,
+      reason: cached ? '立绘精准校验算法升级，后台自动刷新' : '首次初始化后台自动扫描',
+    };
+  }
 
   const liveHash = getLivePoiStart2Hash();
   if (liveHash && cached.start2Hash && liveHash !== cached.start2Hash) {
