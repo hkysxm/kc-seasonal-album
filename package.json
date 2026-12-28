@@ -11,6 +11,7 @@
     "build": "vite build",
     "build:static": "node scripts/build-static.mjs && vite build --base=./",
     "build:static:scan": "node scripts/build-static.mjs --scan && vite build --base=./",
+    "export:baseline": "node scripts/export-baseline.mjs",
     "start": "node server/index.js"
   },
   "dependencies": {

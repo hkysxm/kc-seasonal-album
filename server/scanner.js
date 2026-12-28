@@ -155,6 +155,23 @@ export async function runFullScan({
       }
 
       const verify = await verifyLiveCgIsSeasonal(cand.liveUrl, cand.group.chainBaseCgs);
+      if (verify.isSeasonal && verify.unverified) {
+        // Base CG not in local fingerprint cache and yksk blocked download (e.g. CI 403):
+        // fall back to full Last-Modified > card Last-Modified + 48h to avoid false positives.
+        let passedFallback = false;
+        try {
+          const cardUrl = getShipImageUrl(serverHost, cand.form.apiId, cand.form.graph, 'card', false);
+          const cr = await fetchWithRetry(cardUrl, { method: 'HEAD', timeoutMs: 10000 }, 1);
+          const fullMs = cand.lastModified ? Date.parse(cand.lastModified) : 0;
+          const cardMs = cr.ok && cr.headers.get('last-modified') ? Date.parse(cr.headers.get('last-modified')) : 0;
+          passedFallback = fullMs > 0 && cardMs > 0 && fullMs - cardMs > 48 * 3600 * 1000;
+        } catch {
+          passedFallback = false;
+        }
+        if (!passedFallback) {
+          verify.isSeasonal = false;
+        }
+      }
       if (verify.isSeasonal) {
         // Also check full_dmg HEAD so we know damaged CG exists & its size/LM
         const dmgUrl = getShipImageUrl(serverHost, cand.form.apiId, cand.form.graph, 'full', true);

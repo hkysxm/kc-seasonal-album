@@ -1,5 +1,10 @@
 import { PNG } from 'pngjs';
-import { fetchWithRetry, readJsonCache, writeJsonCache } from './cache.js';
+import {
+  fetchWithRetry,
+  readBaselineJson,
+  readJsonCache,
+  writeJsonCache,
+} from './cache.js';
 
 const GRID = 64;
 const FP_CACHE_FILE = 'yksk-cg-fingerprints-v1.json';
@@ -8,7 +13,9 @@ let fpCacheMem = null;
 
 async function getFpCache() {
   if (!fpCacheMem) {
-    fpCacheMem = (await readJsonCache(FP_CACHE_FILE)) || {};
+    const baseline = (await readBaselineJson(FP_CACHE_FILE)) || {};
+    const local = (await readJsonCache(FP_CACHE_FILE)) || {};
+    fpCacheMem = { ...baseline, ...local };
   }
   return fpCacheMem;
 }
@@ -156,9 +163,11 @@ export async function verifyLiveCgIsSeasonal(liveUrl, chainBaseCgs) {
   const liveFp = computePngFingerprint(liveBuf);
 
   let bestMatch = null;
+  let comparedCount = 0;
   for (const baseCg of chainBaseCgs) {
     try {
       const baseFp = await getBaseCgFingerprint(baseCg);
+      comparedCount++;
       const cmp = compareFingerprints(liveFp, baseFp);
       if (!cmp.isDifferent) {
         // Matches one of this character's permanent normal base CGs -> NOT seasonal!
@@ -174,6 +183,7 @@ export async function verifyLiveCgIsSeasonal(liveUrl, chainBaseCgs) {
 
   return {
     isSeasonal: true,
+    unverified: chainBaseCgs.length > 0 && comparedCount === 0,
     diffRatio: bestMatch ? bestMatch.cmp.diffRatio : 1,
     maxPatchCount: bestMatch ? bestMatch.cmp.maxPatchCount : 64,
     dimChanged: bestMatch ? bestMatch.cmp.dimChanged : false,
