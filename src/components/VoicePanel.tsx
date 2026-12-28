@@ -122,9 +122,9 @@ export function VoicePanel({
   };
 
   return (
-    <div className="flex h-full flex-col bg-slate-900/40">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-slate-900/40">
       {/* Tabs */}
-      <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-2.5">
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-800/80 px-4 py-2.5">
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => setTab('seasonal')}
@@ -167,7 +167,7 @@ export function VoicePanel({
       </div>
 
       {/* Content */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         {tab === 'seasonal' ? (
           form.seasonalVoices.length > 0 ? (
             form.seasonalVoices.map((v) => {

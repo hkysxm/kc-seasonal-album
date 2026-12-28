@@ -81,9 +81,9 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
         : baseFullUrl || liveFullUrl;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-900/60 px-4 py-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-900/60 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => { setViewMode('live'); setImgLoaded(false); }}
@@ -220,7 +220,7 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
       </div>
 
       {/* Main Canvas Area */}
-      <div className={`relative flex-1 overflow-auto ${bgClass} min-h-[380px] lg:min-h-[500px]`}>
+      <div className={`relative min-h-[300px] flex-1 overflow-auto lg:min-h-0 ${bgClass}`}>
         {!form.hasSeasonalCg && (
           <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-full bg-slate-900/80 px-3 py-1 text-[11px] text-slate-300 ring-1 ring-slate-700/80 backdrop-blur">
             该形态当前为常驻立绘（实装限定语音）
@@ -229,8 +229,8 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
 
         {isCompare && compareBase ? (
           compareStyle === 'side' ? (
-            <div className="grid h-full grid-cols-2 divide-x divide-slate-700/60">
-              <div className="relative flex items-center justify-center p-4">
+            <div className="grid h-full min-h-0 grid-cols-2 divide-x divide-slate-700/60">
+              <div className="relative flex min-h-0 items-center justify-center overflow-hidden p-4">
                 <span className="absolute top-3 left-3 z-10 rounded-md bg-amber-500/90 px-2 py-0.5 text-[11px] font-semibold text-slate-950 shadow">
                   当前实装 · 期间限定
                 </span>
@@ -238,10 +238,10 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
                   src={compareLive}
                   alt={`${form.zhName} 限定立绘`}
                   referrerPolicy="no-referrer"
-                  className="max-h-[480px] max-w-full object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
+                  className="max-h-full max-w-full object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.55)]"
                 />
               </div>
-              <div className="relative flex items-center justify-center p-4">
+              <div className="relative flex min-h-0 items-center justify-center overflow-hidden p-4">
                 <span className="absolute top-3 right-3 z-10 rounded-md bg-slate-800/90 px-2 py-0.5 text-[11px] font-medium text-slate-200 ring-1 ring-slate-600">
                   常驻立绘基准
                 </span>
@@ -249,26 +249,28 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
                   src={compareBase}
                   alt={`${form.zhName} 常驻立绘`}
                   referrerPolicy="no-referrer"
-                  className="max-h-[480px] max-w-full object-contain opacity-95 drop-shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
+                  className="max-h-full max-w-full object-contain opacity-95 drop-shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
                 />
               </div>
             </div>
           ) : (
-            <div className="relative flex h-full w-full flex-col items-center justify-center p-4">
-              <div className="relative flex max-h-[460px] w-full max-w-[520px] items-center justify-center overflow-hidden">
+            <div className="relative flex h-full min-h-0 w-full flex-col items-center justify-center p-4">
+              <div className="relative flex min-h-0 w-full max-w-[520px] flex-1 items-center justify-center overflow-hidden">
                 <img
                   src={compareBase}
                   alt={`${form.zhName} 常驻立绘`}
-                  className="max-h-[460px] w-full object-contain select-none"
+                  referrerPolicy="no-referrer"
+                  className="max-h-full max-w-full object-contain select-none"
                 />
                 <div
-                  className="pointer-events-none absolute inset-0 overflow-hidden"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
                   style={{ clipPath: `inset(0 ${100 - splitPos}% 0 0)` }}
                 >
                   <img
                     src={compareLive}
                     alt={`${form.zhName} 限定立绘`}
-                    className="h-full w-full object-contain select-none"
+                    referrerPolicy="no-referrer"
+                    className="max-h-full max-w-full object-contain select-none"
                   />
                 </div>
                 <div
@@ -282,7 +284,7 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
                   右侧：常驻立绘
                 </span>
               </div>
-              <div className="mt-3 flex w-full max-w-[360px] items-center gap-3 rounded-full bg-slate-900/80 px-4 py-1.5 ring-1 ring-slate-700/80">
+              <div className="mt-3 flex w-full max-w-[360px] shrink-0 items-center gap-3 rounded-full bg-slate-900/80 px-4 py-1.5 ring-1 ring-slate-700/80">
                 <span className="text-[11px] text-amber-300">限定</span>
                 <input
                   type="range"
@@ -297,7 +299,7 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
             </div>
           )
         ) : (
-          <div className="flex min-h-full items-center justify-center p-5">
+          <div className="flex h-full w-full items-center justify-center p-4">
             {!imgLoaded && (
               <div className="absolute inset-0 flex items-center justify-center">
                 <div className="h-8 w-8 animate-spin rounded-full border-2 border-sky-400/30 border-t-sky-400" />
@@ -311,7 +313,7 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
               onLoad={() => setImgLoaded(true)}
               onError={() => setImgLoaded(true)}
               style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-              className={`max-h-[490px] max-w-full object-contain transition-transform duration-150 drop-shadow-[0_16px_36px_rgba(0,0,0,0.65)] ${
+              className={`max-h-full max-w-full object-contain transition-transform duration-150 drop-shadow-[0_16px_36px_rgba(0,0,0,0.65)] ${
                 imgLoaded ? 'opacity-100' : 'opacity-0'
               }`}
             />
@@ -320,7 +322,7 @@ export function CgViewer({ form, serverId, runtimeMode }: CgViewerProps) {
       </div>
 
       {/* Technical metadata strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-slate-950/70 px-4 py-2 text-[11px] text-slate-400">
+      <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-slate-950/95 px-4 py-2 text-[11px] text-slate-400">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>ID #{form.apiId}</span>
           {form.wikiId && <span>图鉴号 No.{form.wikiId}</span>}
