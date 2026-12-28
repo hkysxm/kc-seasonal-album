@@ -64,11 +64,11 @@ export function ShipDetailModal({
       onClick={onClose}
     >
       <div
-        className="relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700/70 bg-[#0b1324] shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+        className="relative flex h-[90vh] max-h-[840px] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700/70 bg-[#0b1324] shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/80 px-5 py-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/80 px-5 py-3.5">
           <div className="flex items-center gap-3">
             <span className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-xs font-bold tracking-wide text-sky-300 ring-1 ring-sky-500/30">
               {currentForm.stypeName}
@@ -159,7 +159,7 @@ export function ShipDetailModal({
         </div>
 
         {/* Remodel Form Switcher Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-800/80 bg-slate-950/60 px-5 py-2">
+        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-800/80 bg-slate-950/60 px-5 py-2">
           <span className="mr-1 shrink-0 text-[11px] font-medium text-slate-500">改造形态：</span>
           {character.forms.map((f) => {
             const active = f.apiId === currentForm.apiId;
@@ -192,11 +192,11 @@ export function ShipDetailModal({
         </div>
 
         {/* Main 2-column Body */}
-        <div className="grid flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
-          <div className="border-b border-slate-800/80 lg:col-span-7 lg:overflow-hidden lg:border-r lg:border-b-0">
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+          <div className="flex min-h-0 flex-col border-b border-slate-800/80 lg:col-span-7 lg:overflow-hidden lg:border-r lg:border-b-0">
             <CgViewer form={currentForm} serverId={serverId} runtimeMode={runtimeMode} />
           </div>
-          <div className="lg:col-span-5 lg:overflow-hidden">
+          <div className="flex min-h-0 flex-col lg:col-span-5 lg:overflow-hidden">
             <VoicePanel
               character={character}
               form={currentForm}
