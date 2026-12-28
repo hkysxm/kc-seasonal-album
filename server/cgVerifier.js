@@ -7,7 +7,7 @@ import {
 } from './cache.js';
 
 const GRID = 64;
-const FP_CACHE_FILE = 'yksk-cg-fingerprints-v1.json';
+const FP_CACHE_FILE = 'yksk-cg-fingerprints-v2.json';
 
 let fpCacheMem = null;
 
@@ -27,19 +27,46 @@ export async function flushFpCache() {
 }
 
 /**
- * Decode a PNG buffer and compute a compact 64x64 RGBA fingerprint (area-averaged).
+ * Decode a PNG buffer, crop to its tight non-transparent content bounding box (alpha > 16)
+ * so pure transparent canvas padding/trimming changes never cause false positives,
+ * and compute a compact 64x64 premultiplied-RGBA fingerprint.
  */
 export function computePngFingerprint(buf) {
   const png = PNG.sync.read(buf);
   const { width, height, data } = png;
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * width * 4;
+    for (let x = 0; x < width; x++) {
+      if (data[rowOff + x * 4 + 3] > 16) {
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) {
+    minX = 0;
+    minY = 0;
+    maxX = width - 1;
+    maxY = height - 1;
+  }
+
+  const bw = Math.max(1, maxX - minX + 1);
+  const bh = Math.max(1, maxY - minY + 1);
   const cells = new Uint8Array(GRID * GRID * 4);
 
   for (let gy = 0; gy < GRID; gy++) {
-    const y0 = Math.floor((gy * height) / GRID);
-    const y1 = Math.max(y0 + 1, Math.floor(((gy + 1) * height) / GRID));
+    const y0 = minY + Math.floor((gy * bh) / GRID);
+    const y1 = Math.max(y0 + 1, minY + Math.floor(((gy + 1) * bh) / GRID));
     for (let gx = 0; gx < GRID; gx++) {
-      const x0 = Math.floor((gx * width) / GRID);
-      const x1 = Math.max(x0 + 1, Math.floor(((gx + 1) * width) / GRID));
+      const x0 = minX + Math.floor((gx * bw) / GRID);
+      const x1 = Math.max(x0 + 1, minX + Math.floor(((gx + 1) * bw) / GRID));
       let r = 0, g = 0, b = 0, a = 0, cnt = 0;
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
@@ -62,53 +89,67 @@ export function computePngFingerprint(buf) {
   }
 
   return {
+    v: 2,
     w: width,
     h: height,
+    bw,
+    bh,
     b64: Buffer.from(cells).toString('base64'),
   };
 }
 
 /**
- * Compare two 64x64 RGBA fingerprints.
- * Returns { isDifferent, diffRatio, maxPatchRatio, dimChanged }.
+ * Compare two content-cropped 64x64 RGBA fingerprints.
  *
- * Designed specifically to reject PNG re-compression / pngquant palette quantization
- * while detecting even small seasonal props (scarf, hat, ribbon, gift box, etc.).
+ * Designed specifically to reject:
+ * - PNG re-compression / pngquant palette quantization
+ * - Pure transparent canvas padding/trimming changes (never short-circuits on w/h!)
+ * - Minor 1-2px outline shifts or subtle head/lineart touch-ups (e.g. I-203)
+ * While reliably detecting both full seasonal redraws and subtle outfit/prop diffs
+ * (e.g. Shigure Kai San winter bolero, Saury/Autumn props).
  */
 export function compareFingerprints(fpA, fpB) {
-  const dimChanged = Math.abs(fpA.w - fpB.w) > 4 || Math.abs(fpA.h - fpB.h) > 4;
-  if (dimChanged) {
-    return { isDifferent: true, diffRatio: 1, maxPatchRatio: 1, dimChanged: true };
-  }
+  const aspectA = (fpA.bw || fpA.w) / Math.max(1, fpA.bh || fpA.h);
+  const aspectB = (fpB.bw || fpB.w) / Math.max(1, fpB.bh || fpB.h);
+  const aspectDiff = Math.abs(aspectA - aspectB) / Math.max(aspectA, aspectB);
 
   const a = Buffer.from(fpA.b64, 'base64');
   const b = Buffer.from(fpB.b64, 'base64');
 
-  const CHANNEL_THRESH = 22;
+  const SOFT_THRESH = 24;
+  const STRONG_THRESH = 48;
   let activeCells = 0;
   let diffCells = 0;
-  const diffMask = new Uint8Array(GRID * GRID);
+  let strongDiffCells = 0;
+  const strongMask = new Uint8Array(GRID * GRID);
 
   for (let i = 0; i < GRID * GRID; i++) {
     const o = i * 4;
     const aa = a[o + 3];
     const ba = b[o + 3];
-    if (aa <= 12 && ba <= 12) continue;
+    if (aa <= 16 && ba <= 16) continue;
     activeCells++;
-    const dr = Math.abs(a[o] - b[o]);
-    const dg = Math.abs(a[o + 1] - b[o + 1]);
-    const db = Math.abs(a[o + 2] - b[o + 2]);
-    const da = Math.abs(aa - ba);
-    if (dr > CHANNEL_THRESH || dg > CHANNEL_THRESH || db > CHANNEL_THRESH || da > CHANNEL_THRESH) {
+    const maxDelta = Math.max(
+      Math.abs(a[o] - b[o]),
+      Math.abs(a[o + 1] - b[o + 1]),
+      Math.abs(a[o + 2] - b[o + 2]),
+      Math.abs(aa - ba),
+    );
+    if (maxDelta > SOFT_THRESH) {
       diffCells++;
-      diffMask[i] = 1;
+    }
+    if (maxDelta > STRONG_THRESH) {
+      strongDiffCells++;
+      strongMask[i] = 1;
     }
   }
 
   const diffRatio = activeCells > 0 ? diffCells / activeCells : 0;
+  const strongDiffRatio = activeCells > 0 ? strongDiffCells / activeCells : 0;
 
-  // Check 8x8 local patches so a small seasonal prop (e.g. hairpin/ribbon/mikan) is never missed
-  let maxPatchCount = 0;
+  // Check 8x8 local patches of STRONG color/alpha changes so small seasonal props
+  // (bolero, scarf, hairpin, saury, ribbon) are detected while thin outline halos are ignored.
+  let maxStrongPatch = 0;
   const PATCH = 8;
   for (let py = 0; py <= GRID - PATCH; py += 4) {
     for (let px = 0; px <= GRID - PATCH; px += 4) {
@@ -116,22 +157,26 @@ export function compareFingerprints(fpA, fpB) {
       for (let dy = 0; dy < PATCH; dy++) {
         const row = (py + dy) * GRID + px;
         for (let dx = 0; dx < PATCH; dx++) {
-          c += diffMask[row + dx];
+          c += strongMask[row + dx];
         }
       }
-      if (c > maxPatchCount) maxPatchCount = c;
+      if (c > maxStrongPatch) maxStrongPatch = c;
     }
   }
-  const maxPatchRatio = maxPatchCount / (PATCH * PATCH);
+  const maxPatchRatio = maxStrongPatch / (PATCH * PATCH);
 
-  // Visually different if overall diff >= 1.2% OR a localized 8x8 patch has >= 22% changed cells (>= 14 cells)
-  const isDifferent = diffRatio >= 0.012 || maxPatchCount >= 14;
+  const isDifferent =
+    strongDiffRatio >= 0.035 ||
+    maxStrongPatch >= 18 ||
+    (aspectDiff >= 0.08 && diffRatio >= 0.12);
+
   return {
     isDifferent,
     diffRatio: Number(diffRatio.toFixed(4)),
+    strongDiffRatio: Number(strongDiffRatio.toFixed(4)),
     maxPatchRatio: Number(maxPatchRatio.toFixed(4)),
     diffCells,
-    maxPatchCount,
+    maxPatchCount: maxStrongPatch,
     dimChanged: false,
   };
 }

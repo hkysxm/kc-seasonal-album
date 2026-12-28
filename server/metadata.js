@@ -106,7 +106,12 @@ async function fetchEnShipModules(force = false) {
       if (apcont) url += '&apcontinue=' + encodeURIComponent(apcont);
       const data = await fetchJson(url, { timeoutMs: 20000 });
       for (const p of data.query?.allpages || []) {
-        if (!p.title.includes('/doc') && !p.title.includes('(fog)')) {
+        if (
+          !p.title.includes('/doc') &&
+          !p.title.includes('(fog)') &&
+          !p.title.includes('Mist:') &&
+          !p.title.includes('Abyssal')
+        ) {
           modTitles.push(p.title);
         }
       }
@@ -129,13 +134,15 @@ async function fetchEnShipModules(force = false) {
         const text = page.revisions?.[0]?.slots?.main?.['*'];
         if (!text) continue;
         const modShipName = page.title.replace(/^Module:Data\/Ship\//, '');
+        if (modShipName.includes(':')) continue;
         const blockRe =
           /\["([^"]*)"\]\s*=\s*\{([\s\S]*?)(?=\n\s*\["[^"]*"\]\s*=\s*\{|\n\s*seasonals\s*=|\n\})/g;
         let m;
         while ((m = blockRe.exec(text)) !== null) {
           const key = m[1];
-          if (key.includes('*')) continue;
+          if (key.includes('*') || /\b(Vita|Arcade|Mist|Fog)\b/i.test(key)) continue;
           const body = m[2];
+          if (/_non_player\s*=\s*true/i.test(body)) continue;
           const apiIdM = body.match(/_api_id\s*=\s*(\d+)/);
           if (!apiIdM) continue;
           const apiId = Number(apiIdM[1]);
@@ -258,27 +265,50 @@ function buildCharacterGroups(playerShips, kcMap, enMap, graphMap, ykskFull) {
     }
   }
 
-  // Resolve a form's exact normal base CG (and damaged base CG) from yksk
+  // Resolve a form's exact normal base CG (and damaged base CG) from yksk.
+  // First walk the remodel chain looking for exact/alias form matches; only fall back
+  // to bare base ship name if no predecessor form matched.
   function resolveFormBaseCg(shipId, damaged = false) {
     const dmgSuffix = damaged ? '_Damaged' : '';
+    const candidateNamesFor = (en) => {
+      const names = [];
+      const ref = damaged ? en.cgDmgRef || en.cgRef : en.cgRef;
+      if (ref) {
+        const refName = ref.startsWith('/') ? `${en.modShipName} ${ref.slice(1)}` : ref;
+        names.push(refName);
+      }
+      names.push(en.fullName);
+      // Known en.kancollewiki -> yksk naming aliases (e.g. Nevada Kai Mod.2 -> Nevada Mod.2, Souya (ASU) -> Souya (AGS))
+      if (/\bKai Mod\./i.test(en.fullName)) {
+        names.push(en.fullName.replace(/\bKai Mod\./i, 'Mod.'));
+      }
+      if (en.fullName.includes('(ASU)')) {
+        names.push(en.fullName.replace('(ASU)', '(AGS)'));
+      }
+      return names;
+    };
+
+    // Pass 1: exact/alias match walking backward along remodel chain
     let curId = shipId;
     const visited = new Set();
+    let fallbackBaseName = null;
     while (curId && !visited.has(curId)) {
       visited.add(curId);
       const en = enMap[curId];
       if (en) {
-        const ref = damaged ? en.cgDmgRef || en.cgRef : en.cgRef;
-        if (ref) {
-          const refName = ref.startsWith('/') ? `${en.modShipName} ${ref.slice(1)}` : ref;
-          const rf = `Ship_Full_${refName.replace(/ /g, '_')}${dmgSuffix}.png`;
-          if (ykskFull[rf]) return { fname: rf, ...ykskFull[rf] };
+        if (!fallbackBaseName) fallbackBaseName = en.name;
+        for (const cand of candidateNamesFor(en)) {
+          const fname = `Ship_Full_${cand.replace(/ /g, '_')}${dmgSuffix}.png`;
+          if (ykskFull[fname]) return { fname, ...ykskFull[fname] };
         }
-        const fname = `Ship_Full_${en.fullName.replace(/ /g, '_')}${dmgSuffix}.png`;
-        if (ykskFull[fname]) return { fname, ...ykskFull[fname] };
-        const baseFname = `Ship_Full_${en.name.replace(/ /g, '_')}${dmgSuffix}.png`;
-        if (ykskFull[baseFname]) return { fname: baseFname, ...ykskFull[baseFname] };
       }
       curId = prevMap.get(curId);
+    }
+
+    // Pass 2: bare base ship name fallback
+    if (fallbackBaseName) {
+      const baseFname = `Ship_Full_${fallbackBaseName.replace(/ /g, '_')}${dmgSuffix}.png`;
+      if (ykskFull[baseFname]) return { fname: baseFname, ...ykskFull[baseFname] };
     }
     return null;
   }

@@ -11,7 +11,7 @@ const FILES = [
   'en-ship-modules.json',
   'yksk-ship-full.json',
   'zh-voice-sizes-v1.json',
-  'yksk-cg-fingerprints-v1.json',
+  'yksk-cg-fingerprints-v2.json',
 ];
 
 async function main() {
